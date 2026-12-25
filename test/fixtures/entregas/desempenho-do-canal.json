@@ -1,0 +1,76 @@
+{
+ "contrato": "canal→movieia:desempenho",
+ "versao": 1,
+ "em": "2026-10-06T10:00",
+ "boletim": {
+  "hoje": "2026-10-06",
+  "regua": {
+   "youtube": null,
+   "tiktok": null
+  },
+  "redes": {
+   "youtube": true,
+   "tiktok": false,
+   "instagram": false
+  },
+  "atualizado": {
+   "youtube": "2026-10-06T00:00",
+   "tiktok": null
+  },
+  "itens": [
+   {
+    "rede": "youtube",
+    "id": "a",
+    "titulo": "O banco que dobra em dois!",
+    "publicadoEm": "2026-09-30",
+    "segundos": 14,
+    "views": 22222,
+    "curtidas": 222,
+    "comentarios": 1,
+    "compartilhamentos": null,
+    "engajamentoPct": 0.9,
+    "idadeDias": 6,
+    "tituloLimpo": "O banco que dobra em dois!",
+    "forca": null,
+    "veredito": "sem régua",
+    "short": null
+   },
+   {
+    "rede": "youtube",
+    "id": "b",
+    "titulo": "#restauracao #meucanal",
+    "publicadoEm": "2026-10-01",
+    "segundos": 20,
+    "views": 999,
+    "curtidas": 11,
+    "comentarios": 0,
+    "compartilhamentos": null,
+    "engajamentoPct": 1.1,
+    "idadeDias": 5,
+    "tituloLimpo": "(só hashtags)",
+    "forca": null,
+    "veredito": "sem régua",
+    "short": null
+   }
+  ],
+  "contagem": {
+   "foi bem": 0,
+   "na média": 0,
+   "foi mal": 0,
+   "cedo": 0
+  }
+ },
+ "licoes": {
+  "regua": {
+   "youtube": null,
+   "tiktok": null,
+   "como": "views ÷ mediana dos vídeos curtos da mesma rede com 3+ dias; foi bem ≥ 1.5×, foi mal ≤ 0.6×"
+  },
+  "foramBem": [],
+  "foramMal": [],
+  "aindaCedo": [],
+  "semDado": [
+   "Instagram"
+  ]
+ }
+}

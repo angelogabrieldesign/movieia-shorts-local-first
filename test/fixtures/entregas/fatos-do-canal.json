@@ -1,0 +1,174 @@
+{
+ "contrato": "canal→movieia:fatos",
+ "versao": 1,
+ "em": "2026-10-06T10:00",
+ "fatos": {
+  "hoje": "2026-10-06",
+  "youtube": {
+   "atualizadoEm": "2026-10-06T00:00",
+   "canal": {
+    "inscritos": 111,
+    "views": 33333,
+    "videos": 11
+   },
+   "ultimos28dias": {
+    "inicio": "2026-09-09",
+    "fim": "2026-10-06",
+    "views": 11111,
+    "minutos": 4444,
+    "ganhos": 55,
+    "perdidos": 22,
+    "curtidas": 333,
+    "comentarios": 5
+   },
+   "videos": [
+    {
+     "publicadoEm": "2026-09-30",
+     "titulo": "O banco que dobra em dois!",
+     "formato": "curto",
+     "segundos": 14,
+     "views": 22222,
+     "curtidas": 222,
+     "comentarios": 1
+    }
+   ]
+  },
+  "vendas": [
+   {
+    "quando": "2026-10-26",
+    "produto": "Banco dobrável",
+    "canal": "Loja Exemplo",
+    "recebido": 11.11,
+    "precoNoCanal": 22.22,
+    "quantidade": 1,
+    "etapa": "Pedido confirmado"
+   }
+  ],
+  "ganhos": {
+   "meses": [
+    {
+     "mes": "mai/26",
+     "total": 0,
+     "vendas": 0
+    },
+    {
+     "mes": "jun/26",
+     "total": 0,
+     "vendas": 0
+    },
+    {
+     "mes": "jul/26",
+     "total": 0,
+     "vendas": 0
+    },
+    {
+     "mes": "ago/26",
+     "total": 0,
+     "vendas": 0
+    },
+    {
+     "mes": "set/26",
+     "total": 0,
+     "vendas": 0
+    },
+    {
+     "mes": "out/26",
+     "total": 0,
+     "vendas": 0
+    }
+   ],
+   "total": 0,
+   "mediaMes": 0
+  },
+  "payback": {
+   "investimento": 0,
+   "jaVoltou": 0,
+   "falta": 0,
+   "coberturaPct": null,
+   "mediaMes": null,
+   "zeraEm": "out/26"
+  }
+ },
+ "youtube": {
+  "canal": {
+   "id": "UC1",
+   "titulo": "Canal Exemplo",
+   "inscritos": 111,
+   "views": 33333,
+   "videos": 11
+  },
+  "videos": [
+   {
+    "id": "a",
+    "titulo": "O banco que dobra em dois!",
+    "publicadoEm": "2026-09-30T12:00:00Z",
+    "duracao": 14,
+    "curto": true,
+    "views": 22222,
+    "curtidas": 222,
+    "comentarios": 1
+   }
+  ],
+  "atualizadoEm": "2026-10-06T00:00"
+ },
+ "redes": {
+  "ligadas": [
+   "YouTube"
+  ],
+  "naoLigadas": [
+   "TikTok",
+   "Instagram"
+  ],
+  "youtube": {
+   "atualizadoEm": "2026-10-06T00:00",
+   "inscritos": 111,
+   "views28dias": 11111,
+   "inscritosGanhos28dias": 33,
+   "mediaDeViews": {
+    "longo": 0,
+    "short": 11111,
+    "videosLongos": 0,
+    "shorts": 2
+   },
+   "maisVistos": [
+    {
+     "titulo": "O banco que dobra em dois!",
+     "formato": "Short",
+     "publicadoEm": "2026-09-30",
+     "views": 22222,
+     "engajamentoPct": 0.9
+    },
+    {
+     "titulo": "#restauracao",
+     "formato": "Short",
+     "publicadoEm": "2026-10-01",
+     "views": 999,
+     "engajamentoPct": 1.1
+    }
+   ]
+  },
+  "tiktok": null,
+  "instagram": null,
+  "oQueDaCerto": [
+   {
+    "rede": "YouTube",
+    "titulo": "O banco que dobra em dois!",
+    "formato": "Short",
+    "publicadoEm": "2026-09-30",
+    "views": 22222,
+    "engajamentoPct": 0.9
+   },
+   {
+    "rede": "YouTube",
+    "titulo": "#restauracao",
+    "formato": "Short",
+    "publicadoEm": "2026-10-01",
+    "views": 999,
+    "engajamentoPct": 1.1
+   }
+  ],
+  "publico": null
+ },
+ "calendario": null,
+ "catalogo": []
+}

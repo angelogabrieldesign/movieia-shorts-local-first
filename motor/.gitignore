@@ -1,0 +1,10 @@
+node_modules
+out
+temp
+whisper.cpp
+public/takes
+public/canal
+public/sons/*.wav
+previa/previa.js
+.DS_Store
+.instalacao-incompleta

@@ -1,0 +1,80 @@
+# ══════════════════════════════════════════════════════════════
+#  DADOS: NUNCA VERSIONAR
+#  Histórico de git não se apaga: um arquivo commitado por engano
+#  continua recuperável por git reflog mesmo depois de removido.
+#  A base mora na pasta de aplicativos do sistema, fora daqui; estas
+#  regras são a rede para o que cair na pasta por descuido.
+# ══════════════════════════════════════════════════════════════
+
+/dados/
+/backups/
+*.backup
+*.csv
+.env
+.env.local
+.dev.vars
+*.pem
+credentials*.json
+client_secret*.json
+token*.json
+base*.json
+google.json
+/canal/
+/entregas/
+/radar-thumbs/
+/fatos-do-canal.json
+/desempenho-do-canal.json
+*.tmp
+*.parcial.*
+drive-*.json
+
+# vídeo e áudio: pesam, e podem mostrar dado pessoal antes da censura
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.mkv
+*.post.json
+
+# o que o app entrega: legenda, transcrição, sequência e teleprompter
+*.srt
+*.vtt
+*.edl
+*.fcpxml
+*.xml
+*.prproj
+*.palavras.json
+*-teleprompter.html
+/falas/
+out/
+
+# imagens: só a arte do próprio app
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.pdf
+!assets/*.png
+!assets/designer/*.png
+
+# o motor: dependências, modelo de fala e o que é da pessoa
+whisper.cpp
+/motor/public/takes/
+/motor/public/canal/
+/motor/previa/previa.js
+
+# ambiente (sem barra no fim: pega também o link simbólico)
+node_modules
+dist/
+release/
+coverage/
+*.log
+.DS_Store
+
+# EXCEÇÃO: as fixtures de teste são código (dados inventados). Precisa vir por último.
+!test/fixtures/
+!test/fixtures/**

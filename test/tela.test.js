@@ -1,0 +1,33 @@
+'use strict';
+
+/**
+ * A ponte da tela. A janela só alcança o que o preload lista, e cada canal precisa de quem
+ * responda no processo principal. O que se protege: um canal que a tela chama e não está na ponte
+ * vira botão mudo (a chamada nem sai), e um canal na ponte sem handler vira erro só no clique.
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ler = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', f), 'utf8');
+const app = ler('render/app.js');
+const preload = ler('preload.js');
+const handlers = new Set([...(ler('main.js') + ler('shorts-ipc.js') + ler('equipe-ipc.js') + ler('longo-ipc.js')).matchAll(/(?:ipcMain\.handle|leitura|escrita)\('(\w+)'/g)].map((m) => m[1]));
+const naPonte = new Set(eval(/const canais = (\[[\s\S]*?\]);/.exec(preload)[1]));
+const chamados = new Set([...app.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]).filter((c) => !['aoSincronizar', 'aoAtualizar', 'caminhoDoArquivo'].includes(c)));
+
+test('todo canal que a tela chama está na ponte', () => {
+  assert.deepStrictEqual([...chamados].filter((c) => !naPonte.has(c)), []);
+});
+
+test('todo canal da ponte tem quem responda no processo principal', () => {
+  assert.deepStrictEqual([...naPonte].filter((c) => !handlers.has(c)), []);
+});
+
+test('a tela não chama o que o app não faz: post, calendário, TikTok, Metricool, comentários', () => {
+  // estes canais são de um app que publica: o MovieIA não os tem
+  const foraDaqui = [...app.matchAll(/api\.(post\w*|calendario\w*|tiktok\w*|metricool\w*|youtube(?!Chave)\w*|comunidade\w*|redator\w*)\(/g)].map((m) => m[1]);
+  assert.deepStrictEqual(foraDaqui, []);
+});

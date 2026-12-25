@@ -1,0 +1,32 @@
+{
+  "name": "movieia-local-first",
+  "productName": "MovieIA",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Estúdio de Shorts e episódios que roda no seu computador: a IA acha os trechos, você revisa, o app legenda, censura dado pessoal e entrega o vídeo pronto",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "type": "commonjs",
+  "main": "src/ui/main.js",
+  "scripts": {
+    "test": "node scripts/testar.js",
+    "cli": "node src/cli/index.js",
+    "prepare": "node scripts/instalar-hooks.js",
+    "dev": "electron .",
+    "motor": "node src/cli/index.js short instalar-motor",
+    "entregar": "npm test && npm run empacotar",
+    "empacotar": "node scripts/empacotar.js",
+    "empacotar:windows": "node scripts/empacotar-windows.js"
+  },
+  "keywords": [
+    "shorts",
+    "video",
+    "local-first"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Ângelo Gabriel Designer",
+  "devDependencies": {
+    "electron": "44.13.3"
+  }
+}
