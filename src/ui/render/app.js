@@ -405,6 +405,16 @@ function ligarMesa(caixa) {
   }));
 }
 
+/** A altura do estúdio: até o pé da janela, menos a barra de aprovar, que cobriria a linha do tempo. */
+function caberEstudio() {
+  const est = document.querySelector('.est');
+  if (!est) return;
+  const barra = $('#barra-acao');
+  // offsetTop, e não getBoundingClientRect: a barra entra deslizando, e a medida pegaria o meio do caminho
+  const pe = barra && barra.offsetHeight ? window.innerHeight - barra.offsetTop + 10 : 14;
+  est.style.height = `${Math.max(520, window.innerHeight - est.getBoundingClientRect().top - pe)}px`;
+}
+
 function abrirEstudio(id) {
   estado.estudioShort = id;
   estado.estudioAssinatura = null;
@@ -916,9 +926,8 @@ async function mostrarEstudio(d, caixa) {
   const raiz = caixa.querySelector('.est');
   // a tela inteira cabe na janela, sem rolar: o estúdio ocupa do ponto onde começa até o pé da janela,
   // e o vídeo encolhe ou cresce com ela
-  const caber = () => { if (raiz.isConnected) raiz.style.height = `${Math.max(520, window.innerHeight - raiz.getBoundingClientRect().top - 14)}px`; };
-  caber();
-  if (!estado.estudioCaberLigado) { estado.estudioCaberLigado = true; window.addEventListener('resize', () => { const r = document.querySelector('.est'); if (r) r.style.height = `${Math.max(520, window.innerHeight - r.getBoundingClientRect().top - 14)}px`; }); }
+  caberEstudio();
+  if (!estado.estudioCaberLigado) { estado.estudioCaberLigado = true; window.addEventListener('resize', caberEstudio); }
 
   const iframe = raiz.querySelector('#est-previa');
   const elVideo = raiz.querySelector('#est-video');
@@ -938,6 +947,7 @@ async function mostrarEstudio(d, caixa) {
     mostrarShorts();
   });
   barraDoEstudio(sh, d, gerando, caixa);
+  caberEstudio();
   const tempo = ligarLinhaDoTempo(raiz, sh, video, l, partesVideo);
   desenharAlvo(raiz);
   ligarFalhas(raiz, mostrarShorts);

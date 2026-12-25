@@ -1399,8 +1399,10 @@ dialog:has(.conf-sh) { width: min(900px, 95vw); max-width: 95vw; }
 .et-acoes { margin: 2px 0 2px 92px; }
 
 /* ── escolher o vídeo que vira Short ───────────────────────────────────── */
-.tk-escolher { display: flex; flex-direction: column; gap: 10px; width: min(1100px, 90vw); }
-.tk-corpo { display: grid; grid-template-columns: 1fr 300px; gap: 16px; min-height: 0; height: min(64vh, 620px); }
+/* a janela acompanha o conteúdo: estreita, ela esconderia o painel com o botão de fazer os Shorts */
+dialog:has(.tk-escolher) { width: min(1150px, 94vw); max-width: 94vw; }
+.tk-escolher { display: flex; flex-direction: column; gap: 10px; }
+.tk-corpo { display: grid; grid-template-columns: 1fr 300px; gap: 16px; min-height: 0; height: min(calc(86vh - 240px), 620px); }
 .tk-lista { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 6px; }
 .tk-pasta { font-size: 12px; font-weight: 700; color: var(--fraco); margin-bottom: 6px; }
 .tk-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
@@ -1416,8 +1418,8 @@ dialog:has(.conf-sh) { width: min(900px, 95vw); max-width: 95vw; }
 .tk-lado { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .tk-lado h4 { margin: 0; font-size: 15px; }
 .tk-desc { font-size: 13px; line-height: 1.45; margin: 0; }
-/* no estúdio, o topo da Central se recolhe: a edição fica com a tela toda */
-#tela-youtube.foco-estudio > h1, #tela-youtube.foco-estudio > .sub, #tela-youtube.foco-estudio #yt-conteudo > :not(#yt-aba) { display: none; }
+/* no estúdio, o título da tela se recolhe: a edição fica com a tela toda */
+#tela-shorts.foco-estudio > h1, #tela-shorts.foco-estudio > .sub { display: none; }
 /* o campo que falta preencher, para o olho achar onde escrever */
 .ep-titulo.falta { outline: 2px solid var(--azul); outline-offset: 2px; }
 .ep-falta { color: var(--azul); }

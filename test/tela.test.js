@@ -31,3 +31,12 @@ test('a tela não chama o que o app não faz: post, calendário, TikTok, Metrico
   const foraDaqui = [...app.matchAll(/api\.(post\w*|calendario\w*|tiktok\w*|metricool\w*|youtube(?!Chave)\w*|comunidade\w*|redator\w*)\(/g)].map((m) => m[1]);
   assert.deepStrictEqual(foraDaqui, []);
 });
+
+test('o CSS do estúdio e do seletor aponta para telas que existem', () => {
+  const css = ler('render/estilo.css');
+  const html = ler('render/index.html');
+  const telas = [...css.matchAll(/#(tela-[a-z]+)\.foco-estudio/g)].map((m) => m[1]);
+  assert.ok(telas.length, 'o título se recolhe no estúdio');
+  for (const t of telas) assert.ok(html.includes(`id="${t}"`), `${t} não existe na página`);
+  assert.match(css, /dialog:has\(\.tk-escolher\)\s*\{[^}]*width/, 'a janela de escolher o vídeo é larga o bastante para o botão');
+});
