@@ -1496,7 +1496,7 @@ body { font: 500 13.5px/1.5 'Montserrat', -apple-system, system-ui, sans-serif; 
 /* a lateral: grafite com o relevo, colada na borda (não flutua mais) */
 nav { border-radius: 0; background: var(--nav-bg) url('../../../assets/designer/fundo-topografico.png') center / cover; padding: 0 6px 14px; }
 .marca { padding: 4px 20px 24px; gap: 0; }
-.marca img { width: 58px; border-radius: 0 16px 0 16px; box-shadow: 0 10px 26px -8px rgba(211, 32, 38, .65); }
+.marca img { width: 88px; height: 88px; margin: -12px; border-radius: 0; box-shadow: none; } /* o ícone do pet já tem a margem e os cantos dele */
 .marca-nome { margin-top: 12px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
 .marca-sub { margin-top: 2px; font-size: 10.5px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #a9a9ae; }
 nav button { font-size: 13.5px; font-weight: 600; padding: 11px 14px; border-radius: 0 14px 0 14px; color: var(--nav-fraco); transition: background .25s, color .25s, transform .2s; }
