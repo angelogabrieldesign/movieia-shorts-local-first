@@ -641,7 +641,7 @@ test('o Cortes por pasta: só os takes brutos daquela pasta, e a quantidade pedi
   // pediu 2, vieram 1: volta para o agente
   const r2 = await canal.rodar(b, 'cortes', { pasta: 'quintal', quantos: 2, bin: '/falso', chamar: responde([BOA]) });
   assert.equal(r2.ok, false);
-  assert.match(r2.motivo, /foram pedidos 2 vídeos curtos — vieram 1/);
+  assert.match(r2.motivo, /foram pedidos 2 vídeo\(s\) curto\(s\) — vieram 1/);
   await assert.rejects(canal.rodar(b, 'cortes', { pasta: 'lua', bin: '/falso', chamar: responde([BOA]) }), /nenhum vídeo do material numa pasta com "lua"/);
   await assert.rejects(canal.rodar(b, 'cortes', { quantos: 5, bin: '/falso', chamar: responde([BOA]) }), /de 1 a 3 por vez/);
 });

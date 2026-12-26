@@ -53,3 +53,14 @@ test('o nome geral é "vídeo curto": Shorts só quando é do YouTube ou a pasta
   assert.match(tela, /1 vídeo curto.*2 vídeos curtos.*3 vídeos curtos/);
   assert.match(tela, /vídeos curtos já feitos/);
 });
+
+test('a busca acha os vídeos curtos pelo nome de cada rede, e a descrição cita as três', () => {
+  const tela = ler('render/app.js');
+  const textoDoComando = eval(/const textoDoComando = (.*);\n/.exec(tela)[1]);
+  for (const rede of ['shorts', 'reels', 'tiktok']) assert.ok(textoDoComando({ grupo: 'Fazer vídeos curtos', nome: 'x' }).includes(rede), rede);
+  assert.ok(!textoDoComando({ grupo: 'Ir', nome: 'Diretor' }).includes('reels'));
+  assert.match(tela, /semAcentos\(textoDoComando\(c\)\)\.includes\(q\)/);
+  const raiz = path.join(__dirname, '..');
+  assert.match(JSON.parse(fs.readFileSync(path.join(raiz, 'package.json'), 'utf8')).description, /vídeos curtos.*Shorts, Reels e TikTok/);
+  assert.match(fs.readFileSync(path.join(raiz, 'README.md'), 'utf8').slice(0, 400), /vídeos curtos[\s\S]*Shorts, Reels e TikTok/);
+});

@@ -543,7 +543,7 @@ async function cmdEpisodio([a, sub, ...resto]) {
   if (!a) {
     const base = store.carregar();
     console.log('');
-    for (const e of episodios.listar(base)) console.log(`  ${e.episodio.padEnd(4)} ${e.etapa.padEnd(10)} ${(e.titulo || '(sem título)').slice(0, 56).padEnd(56)}  ${e.pasta ? `pasta ✓${e.pastaDesatualizada ? ' (nome antigo)' : ''}` : 'sem pasta'}${e.temRoteiro ? ' · roteiro' : ''}${e.analisado ? ' · analisado' : ''}${e.shorts ? ` · ${e.shorts} vídeos curtos` : ''}${e.video ? ` · ${e.video.views} views` : ''}`);
+    for (const e of episodios.listar(base)) console.log(`  ${e.episodio.padEnd(4)} ${e.etapa.padEnd(10)} ${(e.titulo || '(sem título)').slice(0, 56).padEnd(56)}  ${e.pasta ? `pasta ✓${e.pastaDesatualizada ? ' (nome antigo)' : ''}` : 'sem pasta'}${e.temRoteiro ? ' · roteiro' : ''}${e.analisado ? ' · analisado' : ''}${e.shorts ? ` · ${e.shorts} vídeo${e.shorts > 1 ? 's curtos' : ' curto'}` : ''}${e.video ? ` · ${e.video.views} views` : ''}`);
     return console.log(`\n  próximo: ${episodios.proximo(base)}   ${episodios.podeEscrever(dir) ? '' : '(para criar pasta: google conectar)'}\n`);
   }
   const ep = episodios.chave(a);

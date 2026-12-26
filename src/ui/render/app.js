@@ -143,7 +143,7 @@ async function mostrarShorts() {
         <button class="btn${d.cortesRodando ? ' trabalhando' : ''}" id="sh-novos"${d.cortesRodando || !d.material.catalogados ? ' disabled' : ''}>${d.cortesRodando ? 'a IA está escolhendo…' : '＋ Fazer vídeos curtos'}</button>
       </div>
     </div>
-    ${!d.lista.length ? '<div class="vazio">Nenhum vídeo curto ainda. “Fazer vídeos curtos” pede à IA de 1 a 3 vídeos curtos: ela escolhe o trecho e o app já exporta cada um. Você só revisa.</div>' : mesaDosShorts(d)}
+    ${!d.lista.length ? '<div class="vazio">Nenhum vídeo curto ainda. Clique em “Fazer vídeos curtos”: a IA escolhe de 1 a 3 trechos e o app já exporta cada um. Você só revisa.</div>' : mesaDosShorts(d)}
     ${boletimDosReels(d.desempenho)}
     ${d.paraRefazer.length ? `<details class="yt-porque sh-reprovados"><summary>Reprovados recentes · ${d.paraRefazer.length}</summary>${d.paraRefazer.map((r) => `<div class="linha-btn"><span><b>${esc(r.gancho)}</b> <span class="mini">${esc(r.episodio || '')} · ${esc(r.motivo)}</span></span><button class="btn sutil pequeno" data-sh="refazer" data-id="${esc(r.id)}" title="Recria com o mesmo corte e texto, já aprovado, e exporta de novo">Refazer</button></div>`).join('')}</details>` : ''}`;
 
@@ -208,7 +208,7 @@ function cartaoShort(sh, d) {
       </div>
       ${gerando ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…<span class="mini">leva alguns minutos — pode usar o app enquanto isso</span></div>` : ''}
       ${!gerando ? faixaDeFalha(d.falhas, `short:${sh.id}`, 'A exportação') : ''}
-      ${sh.estado === 'proposta' ? '<div class="frase" style="margin:0">Isto é a <b>proposta em texto</b>. Ajuste se quiser, clique em <b>Aprovar o texto</b> e depois em <b>Exportar o vídeo</b> para gerar o vídeo.</div>' : ''}
+      ${sh.estado === 'proposta' ? '<div class="frase" style="margin:0">Isto é a <b>proposta em texto</b>. Ajuste se quiser, clique em <b>Aprovar o texto</b> e depois em <b>Exportar o vídeo curto</b>.</div>' : ''}
       ${sh.estado === 'revisar' && !gerando ? `<div class="frase atencao">${esc(sh.motivo || 'precisa de revisão')}</div>` : ''}
       <div class="sh-campo sh-aparo"><div>Corte <span class="mini">(segundos do take — apare o começo ou o fim)</span></div>
         <div class="sh-letreiro sh-corte"><input inputmode="decimal" step="0.1" min="0" class="sh-in-inicio" value="${esc(sh.inicio)}"${editavel ? '' : ' disabled'}><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-in-fim" value="${esc(sh.fim)}"${editavel ? '' : ' disabled'}><span>s</span><span class="mini">${dur} s de vídeo</span></div></div>
@@ -1452,7 +1452,7 @@ async function mostrarEpisodios() {
     const feita = an.feitas[e.episodio];
     const andando = an.andando[e.episodio];
     const noDrive = an.editados.some((x) => x.episodio === e.episodio);
-    const tem = [e.pasta?.takes ? `${e.pasta.takes} takes` : '', e.titulos.length ? `${e.titulos.length} títulos` : '', e.hashtags.length ? 'hashtags' : '', e.shorts ? `${e.shorts} vídeos curtos` : '', e.video ? `${mil(e.video.views)} views` : ''].filter(Boolean);
+    const tem = [e.pasta?.takes ? `${e.pasta.takes} takes` : '', e.titulos.length ? `${e.titulos.length} títulos` : '', e.hashtags.length ? 'hashtags' : '', e.shorts ? `${e.shorts} vídeo${e.shorts > 1 ? 's curtos' : ' curto'}` : '', e.video ? `${mil(e.video.views)} views` : ''].filter(Boolean);
     // sem título não há pasta (o título é o nome dela no Drive): diz onde escrever
     const pasta = !e.titulo ? '<span class="mini ep-falta">← escreva o título para criar a pasta no Drive</span>'
       : !e.pasta ? `<button class="btn pequeno" data-ep-pasta="${esc(e.episodio)}"${d.podeEscrever ? '' : ' disabled'}>Criar pasta no Drive</button>`
@@ -2128,6 +2128,8 @@ function barraDoEstudio(sh, d, gerando, caixa) {
  * paleta não decide nada.
  */
 const MAC = /Mac/.test(navigator.platform);
+/** Onde a busca procura. Quem digita o nome da rede (shorts, reels, tiktok) também acha os vídeos curtos. */
+const textoDoComando = (c) => { const t = `${c.grupo} ${c.nome} ${c.sub || ''}`; return /vídeos curtos/i.test(t) ? `${t} shorts reels tiktok` : t; };
 function comandosDaPaleta() {
   const h = estado.hoje;
   const lista = [
@@ -2173,7 +2175,7 @@ async function abrirPaleta(filtro = '') {
   const busca = $('#paleta-busca');
   const desenhar = () => {
     const q = semAcentos(busca.value.trim());
-    visiveis = todos.filter((c) => !q || semAcentos(`${c.grupo} ${c.nome} ${c.sub || ''}`).includes(q));
+    visiveis = todos.filter((c) => !q || semAcentos(textoDoComando(c)).includes(q));
     marcado = Math.min(marcado, Math.max(0, visiveis.length - 1));
     let grupo = '';
     $('#paleta-lista').innerHTML = visiveis.map((c, i) => `${c.grupo !== grupo ? `<div class="paleta-grupo">${esc((grupo = c.grupo))}</div>` : ''}<button class="paleta-item${i === marcado ? ' on' : ''}" data-i="${i}"><span>${c.icone}</span><span>${esc(c.nome)}${c.sub ? ` <small>· ${esc(c.sub)}</small>` : ''}</span>${i === marcado ? '<kbd>↵</kbd>' : ''}</button>`).join('') || '<div class="mini paleta-nada">Nada com esse nome.</div>';

@@ -75,7 +75,7 @@ Só um bloco ```json:
   "temas": [ { "tema": "manchete", "por_que": "1 frase", "ids": ["…"] } ],
   "titulos": [ { "padrao": "a estrutura", "modelo": "um título pronto para este canal 🎯", "como_usar": "1 frase", "exemplos": ["id"] } ],
   "thumbs": [ { "padrao": "o que se vê", "como_usar": "na identidade do canal, 1 frase", "exemplos": ["id"] } ],
-  "ideias": [ { "ideia": "manchete", "como": "o que fazer, 1 frase", "encaixe": "V5 / Short / série", "nicho": "<id do nicho nos dados>", "ids": ["…"] } ],
+  "ideias": [ { "ideia": "manchete", "como": "o que fazer, 1 frase", "encaixe": "V5 / vídeo curto / série", "nicho": "<id do nicho nos dados>", "ids": ["…"] } ],
   "novidades": [ { "novidade": "manchete do que está estourando lá fora", "como_trazer": "1 frase", "nicho": "<id do nicho nos dados>", "ids": ["…"] } ],
   "canais": [ { "canal": "nome", "canalId": "UC…", "por_que": "o que se aprende ali, 1 frase", "ids": ["…"] } ],
   "avaliacao": null

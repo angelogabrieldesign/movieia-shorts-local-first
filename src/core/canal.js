@@ -164,7 +164,7 @@ VALIDAR.busca = (j, e) => {
 
 VALIDAR.cortes = (j, e) => {
   if (!Array.isArray(j.shorts) || j.shorts.length < 1 || j.shorts.length > 3) return ['"shorts" precisa ter de 1 a 3 itens'];
-  if (e.quantos && j.shorts.length !== e.quantos) return [`foram pedidos ${e.quantos} vídeos curtos — vieram ${j.shorts.length}`];
+  if (e.quantos && j.shorts.length !== e.quantos) return [`foram pedidos ${e.quantos} vídeo(s) curto(s) — vieram ${j.shorts.length}`];
   const f = j.shorts.flatMap((p, i) => [...shorts.validarProposta(p, e.catalogo, i), ...shorts.falhasDeEstrutura(p, i)]);
   // vários Shorts do mesmo material: cada um abre de um jeito (senão são três vezes o mesmo vídeo)
   const tipos = j.shorts.map((p) => p.tipo_gancho);
