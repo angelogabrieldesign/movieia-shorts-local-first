@@ -66,7 +66,7 @@ function aplicar(base, id, pedido, resultado, { ponto = null, trecho = null, em 
   const retrato = JSON.stringify({ gancho: sh.gancho, cta: sh.cta, textos: sh.textos, inicio: sh.inicio, fim: sh.fim, removidos: sh.removidos || [], motion: sh.motion, estado: sh.estado });
   let resposta = resultado.resposta || 'Pronto.';
   try {
-    if (typeof m.cta === 'string' && shorts.ctaVende(m.cta)) throw new Error('a chamada nova vende — o Short não vende: ela tem que levar ao perfil');
+    if (typeof m.cta === 'string' && shorts.ctaVende(m.cta)) throw new Error('a chamada nova vende — o vídeo curto não vende: ela tem que levar ao perfil');
     // o corte no meio. O agente fala em segundos DO SHORT (é como ele lê a fala); o app converte todos
     // para o take ANTES do primeiro corte, que muda a conta dos seguintes
     const partes = shorts.partesDoCorte(sh);

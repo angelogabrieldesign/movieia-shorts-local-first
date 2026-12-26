@@ -136,7 +136,7 @@ function validarProposta(p, cat, i = 0) {
   });
   f.push(...falhasDeImpacto(p.textos).map((x) => `${n}: ${x}`));
   if (typeof p.cta !== 'string' || !p.cta.trim()) f.push(`${n}: falta o "cta"`);
-  else if (ctaVende(p.cta)) f.push(`${n}: o CTA está vendendo ("${p.cta}") — Short não vende: o fim deixa a pessoa curiosa para entrar no perfil`);
+  else if (ctaVende(p.cta)) f.push(`${n}: o CTA está vendendo ("${p.cta}") — vídeo curto não vende: o fim deixa a pessoa curiosa para entrar no perfil`);
   if (typeof p.legenda !== 'boolean') f.push(`${n}: "legenda" é true ou false`);
   // Cena com dado é EVITADA, não censurada: o borrão fica feio. Pelo catálogo do Olho, trecho que cruza
   // um momento com dado é recusado. A censura no render continua, como rede de segurança para o que o
@@ -200,7 +200,7 @@ const MAX_CORTE_S = 180;
 /** A pessoa mexe no texto antes de aprovar. Só o texto: take e trecho mudam pedindo outra proposta. */
 function editar(base, id, campos) {
   const sh = buscar(base, id);
-  if (sh.estado === 'gerando') throw new Error('o Short está sendo gerado — espere terminar');
+  if (sh.estado === 'gerando') throw new Error('o vídeo curto está sendo gerado — espere terminar');
   // o retrato de antes: salvar sem mudar nada NÃO pode rebaixar um Short pronto (clicar em "Salvar
   // alterações" por garantia faria o Short pedir exportação de novo)
   const retrato = () => JSON.stringify([sh.gancho, sh.cta, sh.textos, sh.inicio, sh.fim, sh.removidos || []]);
@@ -216,21 +216,21 @@ function editar(base, id, campos) {
   if (!(inicio >= 0) || !(fim > inicio) || !(trecho >= 5 && trecho <= MAX_CORTE_S)) throw new Error(`o corte precisa ter de 5 s a 3 min ${removidos.length ? '(sem os pedaços cortados)' : '(fim − início)'}`);
   const falhas = falhasDeImpacto(novos);
   if (falhas.length) throw new Error(falhas[0]);
-  for (const [k, t] of novos.entries()) if (!(t.ate > t.de) || t.de < 0 || t.ate > trecho + 0.01) throw new Error(`letreiro ${k + 1}: os tempos vão de 0 a ${Math.round(trecho * 10) / 10} s (a duração do Short)`);
+  for (const [k, t] of novos.entries()) if (!(t.ate > t.de) || t.de < 0 || t.ate > trecho + 0.01) throw new Error(`letreiro ${k + 1}: os tempos vão de 0 a ${Math.round(trecho * 10) / 10} s (a duração do vídeo curto)`);
   for (const k of ['gancho', 'cta']) if (typeof campos[k] === 'string') sh[k] = campos[k].trim();
   sh.textos = novos;
   sh.inicio = inicio;
   sh.fim = fim;
   if (removidos.length || sh.removidos) sh.removidos = removidos;
   const mudou = retrato() !== antes;
-  if (mudou && (sh.estado === 'pronto' || sh.estado === 'revisar')) sh.estado = 'aprovado'; // texto novo = Short novo
+  if (mudou && (sh.estado === 'pronto' || sh.estado === 'revisar')) sh.estado = 'aprovado'; // texto novo = vídeo curto novo
   return sh;
 }
 
 function aprovar(base, id) {
   const sh = buscar(base, id);
-  if (ctaVende(sh.cta)) throw new Error('o CTA está vendendo — Short não vende: troque por algo que leve ao perfil');
-  if (!sh.gancho || !(sh.fim > sh.inicio)) throw new Error('o Short precisa de gancho e de um trecho válido');
+  if (ctaVende(sh.cta)) throw new Error('o CTA está vendendo — vídeo curto não vende: troque por algo que leve ao perfil');
+  if (!sh.gancho || !(sh.fim > sh.inicio)) throw new Error('o vídeo curto precisa de gancho e de um trecho válido');
   sh.estado = 'aprovado';
   return sh;
 }
@@ -238,7 +238,7 @@ function aprovar(base, id) {
 /** Descartar uma proposta ou um Short: some da lista, e o MP4 (se houver) vai junto. */
 function descartar(base, id) {
   const sh = buscar(base, id);
-  if (sh.estado === 'gerando') throw new Error('o Short está sendo gerado — espere terminar');
+  if (sh.estado === 'gerando') throw new Error('o vídeo curto está sendo gerado — espere terminar');
   if (sh.arquivo) fs.rmSync(sh.arquivo, { force: true });
   delete garantir(base)[id];
   return true;
@@ -246,7 +246,7 @@ function descartar(base, id) {
 
 function buscar(base, id) {
   const sh = garantir(base)[id];
-  if (!sh) throw new Error(`Short "${id}" não encontrado — veja com: short`);
+  if (!sh) throw new Error(`vídeo curto "${id}" não encontrado — veja com: short`);
   return sh;
 }
 
@@ -425,7 +425,7 @@ function sobreTextoDoApp(d, t, sh, { dur = null, marca = null } = {}) {
  */
 // o numero: o valor que importa rolando como odômetro ("R$ 80", "14 horas")
 const PECAS = ['apontar', 'perfil', 'nfc', 'link', 'presente', 'numero'];
-const LOGO_FINAL_S = 3; // a logo animada do fim, no componente do Short
+const LOGO_FINAL_S = 3; // a logo animada do fim, no componente do vídeo curto
 // [x0, x1, y0, y1] em % do quadro, com folga: as medidas das peças no desenho do motor
 function areaDoMotion(m) {
   if (m.tipo === 'link') return [0, 100, 3, 20];
@@ -443,7 +443,7 @@ function falhasDoMotion(lista, dur) {
   lista.forEach((m, i) => {
     const n = `motion ${i + 1}`;
     if (!PECAS.includes(m?.tipo)) return f.push(`${n}: a peça é uma de ${PECAS.join(', ')}`);
-    if (!(m.de >= 0 && m.ate > m.de + 0.6 && m.ate <= dur + 0.01)) f.push(`${n}: de/até em segundos do Short (0 a ${dur}), com pelo menos 0,6 s`);
+    if (!(m.de >= 0 && m.ate > m.de + 0.6 && m.ate <= dur + 0.01)) f.push(`${n}: de/até em segundos do vídeo curto (0 a ${dur}), com pelo menos 0,6 s`);
     // os últimos 3 s são da logo animada: uma peça ali bateria nela
     else if (m.ate > dur - LOGO_FINAL_S + 0.01) f.push(`${n}: termina em ${m.ate} s, em cima da logo do fim — o motion acaba até ${Math.round((dur - LOGO_FINAL_S) * 100) / 100} s`);
     if (m.tipo !== 'link' && !(dentro(m.x) && dentro(m.y))) f.push(`${n}: x e y em % do quadro (0 a 100)`);
@@ -458,7 +458,7 @@ function falhasDoMotion(lista, dur) {
 /** Guarda o motion de um Short (conferido); o Short pronto volta a pedir exportação. */
 function definirMotion(base, id, motion) {
   const sh = buscar(base, id);
-  if (sh.estado === 'gerando') throw new Error('o Short está sendo gerado — espere terminar');
+  if (sh.estado === 'gerando') throw new Error('o vídeo curto está sendo gerado — espere terminar');
   const falhas = falhasDoMotion(motion, tempoTrecho(sh));
   if (falhas.length) throw new Error(falhas[0]);
   sh.motion = motion;
@@ -469,7 +469,7 @@ function definirMotion(base, id, motion) {
 /** Tira uma peça do motion (a `i`); as outras ficam como estão. */
 function tirarMotion(base, id, i) {
   const sh = buscar(base, id);
-  if (!(sh.motion || [])[Number(i)]) throw new Error(`a peça de motion ${i} não existe neste Short`);
+  if (!(sh.motion || [])[Number(i)]) throw new Error(`a peça de motion ${i} não existe neste vídeo`);
   return definirMotion(base, id, sh.motion.filter((_, k) => k !== Number(i)));
 }
 
@@ -514,7 +514,7 @@ const DUVIDA = 0.4;
 
 function legendaDoShort(base, id) {
   const sh = buscar(base, id);
-  if (!sh.legenda) throw new Error('este Short é sem legenda');
+  if (!sh.legenda) throw new Error('este vídeo é sem legenda');
   const arquivo = arquivoDoTrecho(projeto(base), sh).replace(/\.mp4$/, '.json');
   // corte mudado depois da exportação = trecho novo, sem legenda ainda. Não é erro: a tela oferece
   // fazer
@@ -599,7 +599,7 @@ function inserirPalavra(base, id, depois, texto, { em = tempo.agora() } = {}) {
 /** Liga ou desliga a legenda do Short. Mudou: o vídeo pronto precisa sair de novo. */
 function definirLegenda(base, id, ligada) {
   const sh = buscar(base, id);
-  if (sh.estado === 'gerando') throw new Error('o Short está sendo gerado — espere terminar');
+  if (sh.estado === 'gerando') throw new Error('o vídeo curto está sendo gerado — espere terminar');
   if (!!sh.legenda === !!ligada) return sh;
   sh.legenda = !!ligada;
   if (sh.estado === 'pronto' || sh.estado === 'revisar') sh.estado = 'aprovado';
@@ -622,7 +622,7 @@ async function fazerLegenda(base, id, { diretorioDados, aoAndar = () => {}, prep
 function videoDoShort(base, id) {
   const sh = buscar(base, id);
   const saida = path.join(projeto(base), 'out');
-  if (!sh.arquivo || path.dirname(sh.arquivo) !== saida || !fs.existsSync(sh.arquivo)) throw new Error('esse Short não tem arquivo pronto');
+  if (!sh.arquivo || path.dirname(sh.arquivo) !== saida || !fs.existsSync(sh.arquivo)) throw new Error('esse vídeo curto não tem arquivo pronto');
   return sh.arquivo;
 }
 
@@ -735,7 +735,7 @@ const juntarLevou = (a, b) => (a || b ? { textos: [...(a?.textos || []), ...(b?.
 function restaurar(base, id, i) {
   const sh = buscar(base, id);
   const lista = sh.removidos || [];
-  if (!lista[Number(i)]) throw new Error(`o pedaço cortado ${i} não existe neste Short`);
+  if (!lista[Number(i)]) throw new Error(`o pedaço cortado ${i} não existe neste vídeo`);
   return recortar(base, id, { inicio: sh.inicio, fim: sh.fim, removidos: lista.filter((_, k) => k !== Number(i)) }, { devolver: lista[Number(i)].levou });
 }
 
@@ -755,7 +755,7 @@ const mesmaCaixa = (c, l) => c.de <= l.ate + 0.01 && c.ate >= l.de - 0.01 && sob
 function liberarCensura(base, id, i, { em = tempo.agora() } = {}) {
   const sh = buscar(base, id);
   const c = (sh.censuras || [])[Number(i)];
-  if (!c) throw new Error(`a censura ${i} não existe neste Short`);
+  if (!c) throw new Error(`a censura ${i} não existe neste vídeo`);
   // o grupo: a caixa escolhida e as vizinhas que são o mesmo objeto, em cadeia
   const grupo = new Set([c]);
   for (let achou = true; achou; ) {
@@ -831,7 +831,7 @@ async function quadrosEmImagem(base, video, tempos, { extrair = extrairQuadros }
 async function quadroDaCensura(base, id, i, opcoes = {}) {
   const sh = buscar(base, id);
   const c = (sh.censuras || [])[Number(i)];
-  if (!c) throw new Error(`a censura ${i} não existe neste Short`);
+  if (!c) throw new Error(`a censura ${i} não existe neste vídeo`);
   const trecho = arquivoDoTrecho(projeto(base), sh);
   const video = fs.existsSync(trecho) ? trecho : sh.arquivo;
   return (await quadrosEmImagem(base, video, [r2((c.de + c.ate) / 2)], opcoes))[0] || null;
@@ -1315,7 +1315,7 @@ async function gerar(base, id, { diretorioDados, aoAndar = () => {}, detectarFn 
   const sh = buscar(base, id);
   if (sh.estado === 'proposta') throw new Error('aprove o texto antes de gerar (short <id> aprovar)');
   const proj = estadoProjeto(base);
-  if (!proj.existe || !proj.instalado) throw new Error(`o motor de vídeo ainda não está instalado neste computador (${proj.dir}): instale pela tela Shorts ou com "short instalar-motor"`);
+  if (!proj.existe || !proj.instalado) throw new Error(`o motor de vídeo ainda não está instalado neste computador (${proj.dir}): instale pela tela Vídeos curtos ou com "short instalar-motor"`);
 
   const { trecho, relativo, dur } = await prepararTrecho(base, sh, { diretorioDados, aoAndar, trechoFn, duracaoFn, proj });
 
@@ -1357,7 +1357,7 @@ async function gerar(base, id, { diretorioDados, aoAndar = () => {}, detectarFn 
       const depois = temposNaGrade(partes, dur, PASSO_QUADROS / 2);
       const chaveDepois = (x) => `${chaveT(x.tk)}|${x.t < 3 ? 'z' : ''}|${borraoEm(sh.censuras, x.t)}`;
       const olhar = depois.filter((x) => !memoria.depois[chaveDepois(x)]);
-      aoAndar(olhar.length ? `conferindo o Short pronto (rodada ${rodada}, ${olhar.length} de ${depois.length} quadros)` : `Short pronto: nada novo a conferir (rodada ${rodada})`);
+      aoAndar(olhar.length ? `conferindo o vídeo curto pronto (rodada ${rodada}, ${olhar.length} de ${depois.length} quadros)` : `vídeo pronto: nada novo a conferir (rodada ${rodada})`);
       const vistos = olhar.length ? await detectarFn(await extrairFn(base, saida, olhar.map((x) => x.t), path.join(pasta, `depois-${rodada}`)), path.join(pasta, `depois-${rodada}`)) : [];
       const filtrados = vistos.map((q) => ({ ...q, dados: q.dados.filter((d) => !jaCoberto(d, q.t, sh.censuras) && !(sh.liberadas || []).some((l) => mesmaCaixa({ de: q.t - PASSO_QUADROS / 2, ate: q.t + PASSO_QUADROS / 2, pontos: [d] }, l)) && !sobreTextoDoApp(d, q.t, sh, { dur, marca: perfil.marca(base, proj.dir).marca })) }));
       for (const q of filtrados) {
@@ -1406,12 +1406,12 @@ function falhasDeEstrutura(p, i = 0) {
   const n = `short ${i + 1}`;
   const f = [];
   const trecho = Number(p.fim) - Number(p.inicio);
-  if (trecho < MIN_PROPOSTA_S) f.push(`${n}: ${Math.round(trecho * 10) / 10} s é curto demais — o Short tem pelo menos ${MIN_PROPOSTA_S} s para abrir com o gancho, segurar e entregar a virada`);
+  if (trecho < MIN_PROPOSTA_S) f.push(`${n}: ${Math.round(trecho * 10) / 10} s é curto demais — o vídeo curto tem pelo menos ${MIN_PROPOSTA_S} s para abrir com o gancho, segurar e entregar a virada`);
   if (!TIPOS_DE_GANCHO.includes(p.tipo_gancho)) f.push(`${n}: "tipo_gancho" é um de: ${TIPOS_DE_GANCHO.join(' · ')}`);
   const v = p.virada;
-  if (!v || typeof v.o_que !== 'string' || v.o_que.trim().length < 8 || !(Number(v.segundo) >= 0)) f.push(`${n}: falta a "virada" — { "segundo": em que segundo do Short a pergunta do gancho é respondida, "o_que": o que a pessoa ganha por ter ficado }`);
+  if (!v || typeof v.o_que !== 'string' || v.o_que.trim().length < 8 || !(Number(v.segundo) >= 0)) f.push(`${n}: falta a "virada" — { "segundo": em que segundo do vídeo curto a pergunta do gancho é respondida, "o_que": o que a pessoa ganha por ter ficado }`);
   else if (Number(v.segundo) < Math.max(4, trecho * 0.3)) f.push(`${n}: a virada aos ${v.segundo} s entrega cedo demais — quem recebe a resposta no começo não fica até o fim`);
-  else if (Number(v.segundo) > trecho - 1) f.push(`${n}: a virada (${v.segundo} s) precisa acontecer DENTRO do Short (${Math.round(trecho * 10) / 10} s)`);
+  else if (Number(v.segundo) > trecho - 1) f.push(`${n}: a virada (${v.segundo} s) precisa acontecer DENTRO do vídeo curto (${Math.round(trecho * 10) / 10} s)`);
   return f;
 }
 
@@ -1426,7 +1426,7 @@ const MAX_REPROVADOS = 40;
  */
 function reprovar(base, id, { motivos = [], texto = '', em = tempo.agora(), episodio = null } = {}) {
   const sh = buscar(base, id);
-  if (sh.estado === 'gerando') throw new Error('o Short está sendo gerado — espere terminar');
+  if (sh.estado === 'gerando') throw new Error('o vídeo curto está sendo gerado — espere terminar');
   const lista = [...new Set(motivos)].filter((m) => MOTIVOS.includes(m));
   const livre = String(texto || '').trim().slice(0, 300);
   if (!lista.length && !livre) throw new Error('diga o motivo — é com ele que o agente aprende');
@@ -1445,7 +1445,7 @@ function refazer(base, idReprovado, { em = tempo.agora() } = {}) {
   const r = (base.canal?.shortsReprovados || []).find((x) => x.id === idReprovado);
   if (!r) throw new Error(`não achei o reprovado "${idReprovado}"`);
   const s = garantir(base);
-  if (r.refeito && s[r.refeito]) throw new Error(`esse já foi refeito — é o Short ${r.refeito}`);
+  if (r.refeito && s[r.refeito]) throw new Error(`esse já foi refeito — é o vídeo curto ${r.refeito}`);
   // reprovado antigo só guardava o NOME do take: o id sai do catálogo do Drive
   const take = r.takeRef || catalogo(base).find((c) => c.nome === r.take);
   if (!take) throw new Error(`o take "${r.take}" não está mais no catálogo do Drive`);

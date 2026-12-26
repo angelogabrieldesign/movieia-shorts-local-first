@@ -58,10 +58,10 @@ test('versao mostra onde estão os dados; comando desconhecido sai com erro e a 
   assert.match(rodar('versao').saida, new RegExp(DADOS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   const ajuda = rodar('ajuda');
   assert.ok(ajuda.ok, ajuda.saida);
-  assert.match(ajuda.saida, /MovieIA — o estúdio dos Shorts/);
+  assert.match(ajuda.saida, /MovieIA — o estúdio de vídeos curtos/);
   const r = rodar('nao-existe');
   assert.strictEqual(r.ok, false);
-  assert.match(r.saida, /MovieIA — o estúdio dos Shorts/);
+  assert.match(r.saida, /MovieIA — o estúdio de vídeos curtos/);
 });
 
 test('hoje e configurar: o que fazer agora e os passos do primeiro uso, sem tela', () => {

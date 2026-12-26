@@ -203,9 +203,9 @@ const shortNoDrive = (sh) => videoNoDrive(sh) && !!sh.drive.jsonId;
  */
 async function enviarShort(base, id, { diretorioDados, buscar, token, drive: driveDado = null, em = tempo.agora() } = {}) {
   const sh = base.canal?.shorts?.[id];
-  if (!sh) throw new Error('não achei esse Short');
-  if (sh.estado !== 'pronto') throw new Error('só vai ao Drive o Short pronto e conferido — gere (ou revise) antes');
-  if (!sh.arquivo || !fs.existsSync(sh.arquivo)) throw new Error('o arquivo do Short não está mais no computador — gere de novo');
+  if (!sh) throw new Error('não achei esse vídeo curto');
+  if (sh.estado !== 'pronto') throw new Error('só vai ao Drive o vídeo curto pronto e conferido — gere (ou revise) antes');
+  if (!sh.arquivo || !fs.existsSync(sh.arquivo)) throw new Error('o arquivo do vídeo curto não está mais no computador — gere de novo');
   if (shortNoDrive(sh)) return { ...sh.drive, jaEstava: true };
   const versao = Math.round(fs.statSync(sh.arquivo).mtimeMs);
   const drive = driveDado || clienteDrive({ diretorioDados, ...(buscar ? { buscar } : {}), ...(token ? { token } : {}) });
@@ -229,7 +229,7 @@ async function enviarShort(base, id, { diretorioDados, buscar, token, drive: dri
   const destino = ep ? await pastaDoEpisodio(drive, raiz, ep) : await pastaSemEpisodio(drive, raiz);
   // o nome livre vale para o par: um "X.post.json" sem o "X.mp4" também ocupa o nome
   const ocupados = new Set((await drive.arquivos(destino.id)).map((f) => f.name.replace(/\.post\.json$|\.\w+$/i, '')));
-  const raizNome = nomeLimpo(sh.gancho) || `Short ${sh.id}`;
+  const raizNome = nomeLimpo(sh.gancho) || `Vídeo curto ${sh.id}`;
   let nome = raizNome;
   for (let i = 2; ocupados.has(nome); i++) nome = `${raizNome} (${i})`;
   // o vídeo primeiro: quem lê a pasta ignora o .post.json que chega sem o vídeo, e o contrário também

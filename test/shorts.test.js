@@ -215,7 +215,7 @@ test('Short não vende: CTA de venda é recusado na proposta e na aprovação', 
   for (const cta of ['Adquira o seu pelo link do perfil', 'Compre já', 'Encomende o seu', 'Por R$ 22,22']) assert.equal(shorts.ctaVende(cta), true, cta);
   for (const cta of ['Se deu certo? Tá no perfil', 'A parte 2 tá no canal', 'Descobre quanto sobrou no perfil']) assert.equal(shorts.ctaVende(cta), false, cta);
   const cat = [{ ...CAT[0], temDados: false }];
-  assert.match(shorts.validarProposta({ ...PROPOSTA, cta: 'Adquira o seu pelo link do perfil' }, cat).join(), /Short não vende/);
+  assert.match(shorts.validarProposta({ ...PROPOSTA, cta: 'Adquira o seu pelo link do perfil' }, cat).join(), /vídeo curto não vende/);
   const b = baseCom('/x', false);
   const [sh] = shorts.guardarPropostas(b, [PROPOSTA]);
   shorts.editar(b, sh.id, { cta: 'Compre pelo link da bio' });
@@ -281,7 +281,7 @@ test('proposta sem estrutura é recusada: curta demais, sem tipo de gancho, sem 
   assert.match(v({ virada: undefined }), /falta a "virada"/);
   assert.match(v({ virada: { segundo: 12, o_que: 'ok' } }), /falta a "virada"/, 'virada de enfeite não vale');
   assert.match(v({ virada: { segundo: 3, o_que: 'mostra a gaveta dentro' } }), /entrega cedo demais/);
-  assert.match(v({ virada: { segundo: 25, o_que: 'mostra a gaveta dentro' } }), /DENTRO do Short/);
+  assert.match(v({ virada: { segundo: 25, o_que: 'mostra a gaveta dentro' } }), /DENTRO do vídeo curto/);
 });
 
 test('o Cortes: vários Shorts com o MESMO tipo de gancho, ou o trecho que já foi reprovado, não passam', () => {
@@ -641,7 +641,7 @@ test('o Cortes por pasta: só os takes brutos daquela pasta, e a quantidade pedi
   // pediu 2, vieram 1: volta para o agente
   const r2 = await canal.rodar(b, 'cortes', { pasta: 'quintal', quantos: 2, bin: '/falso', chamar: responde([BOA]) });
   assert.equal(r2.ok, false);
-  assert.match(r2.motivo, /foram pedidos 2 Shorts — vieram 1/);
+  assert.match(r2.motivo, /foram pedidos 2 vídeos curtos — vieram 1/);
   await assert.rejects(canal.rodar(b, 'cortes', { pasta: 'lua', bin: '/falso', chamar: responde([BOA]) }), /nenhum vídeo do material numa pasta com "lua"/);
   await assert.rejects(canal.rodar(b, 'cortes', { quantos: 5, bin: '/falso', chamar: responde([BOA]) }), /de 1 a 3 por vez/);
 });
@@ -690,7 +690,7 @@ test('o Cortes vê os trechos que já viraram Short e não repete', async () => 
   const r = await canal.rodar(b, 'cortes', { pasta: 'tutorial do banco', quantos: 1, bin: '/falso', chamar });
   assert.match(stdin, /JÁ viraram Short[\s\S]*o primeiro/);
   assert.equal(r.ok, false);
-  assert.match(r.motivo, /esse trecho já virou Short \("o primeiro"/);
+  assert.match(r.motivo, /esse trecho já virou vídeo curto \("o primeiro"/);
 });
 
 // ── num editado longo o Olho marca blocos grandes, e a régua dele recusaria todo corte ──

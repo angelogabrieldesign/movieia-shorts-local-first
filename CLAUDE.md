@@ -1,7 +1,7 @@
 # Instruções para a IA
 
-Este é o **MovieIA local-first**: estúdio de Shorts e episódios que roda no computador de quem
-usa. Antes de qualquer coisa, leia **[GUIA-DA-IA.md](GUIA-DA-IA.md)** inteiro e siga-o.
+Este é o **MovieIA local-first**: estúdio de vídeos curtos (Shorts, Reels e TikTok) e
+episódios que roda no computador de quem usa. Antes de qualquer coisa, leia **[GUIA-DA-IA.md](GUIA-DA-IA.md)** inteiro e siga-o.
 
 As regras que valem sempre:
 

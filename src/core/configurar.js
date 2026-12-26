@@ -24,7 +24,7 @@ const PASSOS = [
   { id: 'google', nome: 'Google', opcional: false },
   { id: 'pasta', nome: 'Pasta', opcional: false },
   { id: 'youtube', nome: 'YouTube', opcional: true },
-  { id: 'primeiro', nome: 'Primeiro Short', opcional: false },
+  { id: 'primeiro', nome: 'Primeiro vídeo curto', opcional: false },
 ];
 
 function estado(base, diretorioDados, { conectado = google.estado(diretorioDados).conectado, noDrive = envio.videoNoDrive } = {}) {

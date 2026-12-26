@@ -130,7 +130,7 @@ async function mostrarShorts() {
   caixa.innerHTML = `
     ${!d.projeto.instalado ? `<div class="frase atencao ep-aviso"><div>O motor de vídeo ainda não está instalado neste computador. Dá para propor e aprovar o texto; para <b>exportar o vídeo</b> e <b>analisar o corte</b>, instale ou atualize aqui (uns 2 GB, com o modelo de fala; o tempo depende da sua internet).</div><button class="btn" id="sh-instalar">Instalar neste computador</button></div>` : ''}
     ${faixaDeFalha(d.falhas, 'cortes', 'O Cortes')}
-    ${d.cortesRodando ? '<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os Shorts aparecem em Gerando e exportam sozinhos.</div></div>' : ''}
+    ${d.cortesRodando ? '<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os vídeos curtos aparecem em Gerando e exportam sozinhos.</div></div>' : ''}
     <div class="sh-topo">
       <div class="sh-material">
         <div class="yt-sobre">Material do Drive</div>
@@ -140,10 +140,10 @@ async function mostrarShorts() {
       <button class="btn sutil pequeno${d.olho ? ' trabalhando' : ''}" id="sh-olho"${d.olho || !d.material.podeLer ? ' disabled' : ''} title="Lê a pasta do Drive e assiste o que for novo">${d.olho ? 'assistindo…' : faltaCatalogo ? `Assistir os ${faltaCatalogo} novos` : d.material.indexado ? 'Procurar vídeos novos' : 'Ler o Drive'}</button>
       <div class="sh-propor">
         ${d.lista.some((x) => x.estado === 'proposta') ? `<button class="btn sutil pequeno" id="sh-limpar" title="Apaga as propostas em texto que você não aceitou. Os aprovados e os prontos ficam.">Limpar propostas · ${d.lista.filter((x) => x.estado === 'proposta').length}</button>` : ''}
-        <button class="btn${d.cortesRodando ? ' trabalhando' : ''}" id="sh-novos"${d.cortesRodando || !d.material.catalogados ? ' disabled' : ''}>${d.cortesRodando ? 'a IA está escolhendo…' : '＋ Fazer Shorts novos'}</button>
+        <button class="btn${d.cortesRodando ? ' trabalhando' : ''}" id="sh-novos"${d.cortesRodando || !d.material.catalogados ? ' disabled' : ''}>${d.cortesRodando ? 'a IA está escolhendo…' : '＋ Fazer vídeos curtos'}</button>
       </div>
     </div>
-    ${!d.lista.length ? '<div class="vazio">Nenhum Short ainda. “Fazer Shorts novos” pede à IA de 1 a 3 Shorts: ela escolhe o trecho e o app já exporta cada um. Você só revisa.</div>' : mesaDosShorts(d)}
+    ${!d.lista.length ? '<div class="vazio">Nenhum vídeo curto ainda. “Fazer vídeos curtos” pede à IA de 1 a 3 vídeos curtos: ela escolhe o trecho e o app já exporta cada um. Você só revisa.</div>' : mesaDosShorts(d)}
     ${boletimDosReels(d.desempenho)}
     ${d.paraRefazer.length ? `<details class="yt-porque sh-reprovados"><summary>Reprovados recentes · ${d.paraRefazer.length}</summary>${d.paraRefazer.map((r) => `<div class="linha-btn"><span><b>${esc(r.gancho)}</b> <span class="mini">${esc(r.episodio || '')} · ${esc(r.motivo)}</span></span><button class="btn sutil pequeno" data-sh="refazer" data-id="${esc(r.id)}" title="Recria com o mesmo corte e texto, já aprovado, e exporta de novo">Refazer</button></div>`).join('')}</details>` : ''}`;
 
@@ -154,7 +154,7 @@ async function mostrarShorts() {
     mostrarShorts();
   });
   // um botão só, que abre a paleta com as três saídas (do material, de uma pauta, escolher o vídeo)
-  $('#sh-novos')?.addEventListener('click', () => abrirPaleta('Fazer Shorts'));
+  $('#sh-novos')?.addEventListener('click', () => abrirPaleta('Fazer vídeos curtos'));
   caixa.querySelectorAll('[data-sh]').forEach((b) => b.addEventListener('click', () => acaoShort(b.dataset.sh, b.dataset.id, b)));
   ligarMesa(caixa);
   caixa.querySelector('.sh-boletim')?.addEventListener('toggle', (e) => (estado.boletimAberto = e.target.open));
@@ -166,7 +166,7 @@ async function mostrarShorts() {
     const pr = api.shortsInstalarProjeto();
     const acompanhar = async () => { const e = await api.shortsInstalando().catch(() => null); if (e && b.isConnected) { b.textContent = `${e}…`; setTimeout(acompanhar, 1500); } };
     acompanhar();
-    if (await tentar(() => pr)) erro('Projeto dos Shorts instalado — já dá para exportar aqui.');
+    if (await tentar(() => pr)) erro('Motor de vídeo instalado — já dá para exportar aqui.');
     mostrarShorts();
   });
   $('#sh-limpar')?.addEventListener('click', async (ev) => {
@@ -185,7 +185,7 @@ async function mostrarShorts() {
 
 // o texto fica com a linha inteira: ao lado dos outros campos, no painel estreito do estúdio, ele
 // caberia em ~10 letras
-const linhaLetreiro = (t) => `<div class="sh-let"><div class="sh-let-tempo"><input inputmode="decimal" step="0.1" min="0" class="sh-de" value="${esc(t.de)}" title="começa (s do Short)"><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-ate" value="${esc(t.ate)}" title="termina (s do Short)"><span>s</span><label class="sh-imp" title="Texto de impacto: o único que pode ficar em cima do rosto (um por Short, até 24 letras)"><input type="checkbox" class="sh-impacto"${t.impacto ? ' checked' : ''}>no rosto</label><button type="button" class="sh-x sh-let-tirar" title="Tirar este letreiro">✕</button></div><input class="sh-txt" value="${esc(t.texto)}" placeholder="texto na tela"></div>`;
+const linhaLetreiro = (t) => `<div class="sh-let"><div class="sh-let-tempo"><input inputmode="decimal" step="0.1" min="0" class="sh-de" value="${esc(t.de)}" title="começa (s do vídeo curto)"><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-ate" value="${esc(t.ate)}" title="termina (s do vídeo curto)"><span>s</span><label class="sh-imp" title="Texto de impacto: o único que pode ficar em cima do rosto (um por vídeo curto, até 24 letras)"><input type="checkbox" class="sh-impacto"${t.impacto ? ' checked' : ''}>no rosto</label><button type="button" class="sh-x sh-let-tirar" title="Tirar este letreiro">✕</button></div><input class="sh-txt" value="${esc(t.texto)}" placeholder="texto na tela"></div>`;
 
 function cartaoShort(sh, d) {
   const gerando = d.gerando[sh.id];
@@ -208,12 +208,12 @@ function cartaoShort(sh, d) {
       </div>
       ${gerando ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…<span class="mini">leva alguns minutos — pode usar o app enquanto isso</span></div>` : ''}
       ${!gerando ? faixaDeFalha(d.falhas, `short:${sh.id}`, 'A exportação') : ''}
-      ${sh.estado === 'proposta' ? '<div class="frase" style="margin:0">Isto é a <b>proposta em texto</b>. Ajuste se quiser, clique em <b>Aprovar o texto</b> e depois em <b>Exportar o Short</b> para gerar o vídeo.</div>' : ''}
+      ${sh.estado === 'proposta' ? '<div class="frase" style="margin:0">Isto é a <b>proposta em texto</b>. Ajuste se quiser, clique em <b>Aprovar o texto</b> e depois em <b>Exportar o vídeo</b> para gerar o vídeo.</div>' : ''}
       ${sh.estado === 'revisar' && !gerando ? `<div class="frase atencao">${esc(sh.motivo || 'precisa de revisão')}</div>` : ''}
       <div class="sh-campo sh-aparo"><div>Corte <span class="mini">(segundos do take — apare o começo ou o fim)</span></div>
-        <div class="sh-letreiro sh-corte"><input inputmode="decimal" step="0.1" min="0" class="sh-in-inicio" value="${esc(sh.inicio)}"${editavel ? '' : ' disabled'}><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-in-fim" value="${esc(sh.fim)}"${editavel ? '' : ' disabled'}><span>s</span><span class="mini">${dur} s de Short</span></div></div>
+        <div class="sh-letreiro sh-corte"><input inputmode="decimal" step="0.1" min="0" class="sh-in-inicio" value="${esc(sh.inicio)}"${editavel ? '' : ' disabled'}><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-in-fim" value="${esc(sh.fim)}"${editavel ? '' : ' disabled'}><span>s</span><span class="mini">${dur} s de vídeo</span></div></div>
       <label class="sh-campo">Gancho (primeiros 2 s)<input class="sh-in-gancho" value="${esc(sh.gancho)}"${editavel ? '' : ' disabled'}></label>
-      <div class="sh-campo"><div>Letreiros <span class="mini">(segundos do Short · ficam abaixo do rosto, menos o marcado "no rosto")</span></div>
+      <div class="sh-campo"><div>Letreiros <span class="mini">(segundos do vídeo curto · ficam abaixo do rosto, menos o marcado "no rosto")</span></div>
         <div class="sh-letreiros">${sh.textos.map(linhaLetreiro).join('')}</div>
         ${editavel ? `<button class="btn sutil pequeno" data-sh-add>+ letreiro</button>` : ''}</div>
       <label class="sh-campo">Chamada · vai na legenda do post, não no vídeo<input class="sh-in-cta" value="${esc(sh.cta)}"${editavel ? '' : ' disabled'}></label>
@@ -227,12 +227,12 @@ function cartaoShort(sh, d) {
       <div class="sh-reprovar" hidden>
         <div class="yt-sobre">Por que não serviu? O Cortes lê isso antes da próxima proposta.</div>
         <div class="sh-motivos">${d.motivos.map((m) => `<button class="yt-chip" data-motivo="${esc(m)}">${esc(m)}</button>`).join('')}</div>
-        <div class="linha-btn"><input class="sh-porque" placeholder="Com as suas palavras (opcional se marcou um motivo)"><button class="btn pequeno" data-sh="reprovar-ok" data-id="${esc(sh.id)}">Reprovar</button>${sh.estado !== 'proposta' ? `<button class="btn pequeno" data-sh="reprovar-refazer" data-id="${esc(sh.id)}" title="Registra o motivo e recria o mesmo Short (corte e texto iguais), exportando de novo com a correção">Reprovar e refazer</button>` : ''}<button class="btn sutil pequeno" data-sh="reprovar-nao" data-id="${esc(sh.id)}">Voltar</button></div>
+        <div class="linha-btn"><input class="sh-porque" placeholder="Com as suas palavras (opcional se marcou um motivo)"><button class="btn pequeno" data-sh="reprovar-ok" data-id="${esc(sh.id)}">Reprovar</button>${sh.estado !== 'proposta' ? `<button class="btn pequeno" data-sh="reprovar-refazer" data-id="${esc(sh.id)}" title="Registra o motivo e recria o mesmo vídeo curto (corte e texto iguais), exportando de novo com a correção">Reprovar e refazer</button>` : ''}<button class="btn sutil pequeno" data-sh="reprovar-nao" data-id="${esc(sh.id)}">Voltar</button></div>
       </div>
       <div class="linha-btn">
         ${editavel ? `<button class="btn sutil pequeno" data-sh="salvar" data-id="${esc(sh.id)}">${sh.estado === 'pronto' ? 'Salvar alterações' : 'Salvar'}</button>` : ''}
         ${editavel && sh.estado === 'proposta' ? `<button class="btn pequeno" data-sh="aprovar" data-id="${esc(sh.id)}">Aprovar o texto</button>` : ''}
-        ${editavel && ['aprovado', 'revisar'].includes(sh.estado) ? `<button class="btn pequeno" data-sh="gerar" data-id="${esc(sh.id)}"${d.projeto.instalado ? '' : ' disabled'}>${sh.arquivo ? 'Exportar de novo' : 'Exportar o Short'}</button>` : ''}
+        ${editavel && ['aprovado', 'revisar'].includes(sh.estado) ? `<button class="btn pequeno" data-sh="gerar" data-id="${esc(sh.id)}"${d.projeto.instalado ? '' : ' disabled'}>${sh.arquivo ? 'Exportar de novo' : 'Exportar o vídeo curto'}</button>` : ''}
         ${sh.estado === 'pronto' && !gerando ? `<button class="btn pequeno" data-sh="assistir" data-id="${esc(sh.id)}">▶ Assistir</button>${sh.noDrive ? `<button class="btn sutil pequeno" data-sh="abrir-drive" data-link="${esc(sh.drive.link)}" data-id="${esc(sh.id)}" title="${esc(sh.drive.pasta)}">✓ no Drive ↗</button>` : `<button class="btn pequeno" data-sh="drive" data-id="${esc(sh.id)}"${d.podeEnviar ? '' : ` disabled title="${esc(d.porQueNaoEnvia)}"`}>Enviar ao Drive${sh.episodio ? ` · ${esc(sh.episodio)}` : ''}</button>`}<button class="btn sutil pequeno" data-sh="pasta" data-id="${esc(sh.id)}">Mostrar na pasta</button><button class="btn sutil pequeno" data-sh="gerar" data-id="${esc(sh.id)}">Exportar de novo</button>` : ''}
         ${editavel && sh.estado !== 'proposta' ? `<button class="btn sutil pequeno" data-sh="motion" data-id="${esc(sh.id)}" title="O agente Motion lê a fala e o vídeo e escreve as animações ligadas ao que é dito. Depois, exporte de novo.">${sh.motion?.length ? 'Refazer o motion' : 'Propor motion'}</button>` : ''}
         ${editavel ? `<button class="btn sutil pequeno sh-btn-reprovar" data-sh="reprovar" data-id="${esc(sh.id)}">Reprovar</button>` : ''}
@@ -304,7 +304,7 @@ async function abrirPlayer(id) {
     <h3>${esc(sh.gancho)} <span class="mini">${esc(sh.formato)}${sh.episodio ? ` · ${esc(sh.episodio)}` : ''}</span></h3>
     <div class="pl-corpo">
       <video id="pl-video" src="${videoDoShort(sh)}" controls playsinline></video>
-      <div class="pl-lado"><div class="pl-titulo">Legenda · palavra a palavra</div>${sh.legenda ? LEGENDA_HTML : '<span class="mini">Este Short é sem legenda.</span>'}</div>
+      <div class="pl-lado"><div class="pl-titulo">Legenda · palavra a palavra</div>${sh.legenda ? LEGENDA_HTML : '<span class="mini">Este vídeo é sem legenda.</span>'}</div>
     </div>
     <div class="linha-btn pl-rodape"><span class="mini">J volta · K pausa · L avança</span><span class="pl-espaco"></span>
       <button class="btn sutil pequeno" id="pl-mac">Abrir no player do computador</button><button class="btn sutil pequeno" id="pl-fechar">Fechar</button></div>
@@ -355,7 +355,7 @@ function boletimDosReels(b) {
 // A coluna é a ESTAÇÃO que o núcleo decide (core/hoje.js), a mesma da tela Hoje: com uma regra própria
 // aqui, o Short barrado pela privacidade apareceria num lugar em cada tela.
 const COLUNAS_MESA = [
-  ['Ideias', (x) => x.estacao === 'ideia', 'texto pronto, falta o vídeo', 'Os trechos que a IA sugere aparecem aqui. Use “Fazer Shorts novos”.'],
+  ['Ideias', (x) => x.estacao === 'ideia', 'texto pronto, falta o vídeo', 'Os trechos que a IA sugere aparecem aqui. Use “Fazer vídeos curtos”.'],
   ['Gerando', (x) => x.estacao === 'gerando', '', 'Nada exportando agora.'],
   ['Para revisar', (x) => x.estacao === 'revisar', 'assista, ajuste se quiser e mande ao Drive', 'Nada esperando você.'],
   ['No Drive', (x) => x.estacao === 'enviado', 'O que sobe para o Drive conta como aprovado, e a IA aprende com ele.', 'Nenhum enviado ainda.'],
@@ -905,12 +905,12 @@ async function mostrarEstudio(d, caixa) {
       </aside>
       <div class="est-meio">
         <div class="est-video-caixa">
-          ${modo === 'previa' ? `<iframe id="est-previa" src="short://previa/index.html?v=${pv.versao}" title="Prévia do Short"></iframe>` : modo === 'exportado' ? `<video id="est-video" src="${videoDoShort(sh)}" controls playsinline></video>` : `<div class="est-sem-video">${preparando ? `<span><i class="pulso"></i> preparando a prévia<br><span class="mini">${esc(gerando.replace(/^Prévia: /, ''))}…</span></span>` : pv?.erro ? `<span class="mini">${esc(pv.erro)}</span>` : sh.estado === 'proposta' ? 'só texto<br><span class="mini">aprove o texto para ver a prévia</span>' : 'sem prévia ainda'}</div>`}
+          ${modo === 'previa' ? `<iframe id="est-previa" src="short://previa/index.html?v=${pv.versao}" title="Prévia do vídeo curto"></iframe>` : modo === 'exportado' ? `<video id="est-video" src="${videoDoShort(sh)}" controls playsinline></video>` : `<div class="est-sem-video">${preparando ? `<span><i class="pulso"></i> preparando a prévia<br><span class="mini">${esc(gerando.replace(/^Prévia: /, ''))}…</span></span>` : pv?.erro ? `<span class="mini">${esc(pv.erro)}</span>` : sh.estado === 'proposta' ? 'só texto<br><span class="mini">aprove o texto para ver a prévia</span>' : 'sem prévia ainda'}</div>`}
           <div class="est-mira" hidden></div>
           <i class="est-ponto" id="est-ponto" hidden>1</i>
         </div>
         <div class="est-modos">
-          ${pv?.pronta ? `<button class="yt-aba${modo === 'previa' ? ' on' : ''}" data-modo="previa" title="O Short como vai sair, desenhado na hora pelo mesmo código do render">Prévia</button>` : ''}${temVideo ? `<button class="yt-aba${modo === 'exportado' ? ' on' : ''}" data-modo="exportado" title="O MP4 da última exportação">Exportado</button>` : ''}
+          ${pv?.pronta ? `<button class="yt-aba${modo === 'previa' ? ' on' : ''}" data-modo="previa" title="O vídeo curto como vai sair, desenhado na hora pelo mesmo código do render">Prévia</button>` : ''}${temVideo ? `<button class="yt-aba${modo === 'exportado' ? ' on' : ''}" data-modo="exportado" title="O MP4 da última exportação">Exportado</button>` : ''}
           ${modo === 'previa' && !pv.conferido ? '<span class="mini" title="O borrão aparece na prévia depois que a privacidade confere aquele segundo do take (na 1ª exportação)">borrão: confere na exportação</span>' : ''}
           ${velho ? '<span class="mini est-velho-mini">vídeo de antes das mudanças</span>' : ''}
         </div>
@@ -970,7 +970,7 @@ async function mostrarEstudio(d, caixa) {
   const corpo = raiz.querySelector('#est-aba');
   if (aba === 'legenda') {
     const fazendo = gerando && gerando.startsWith('Legenda');
-    corpo.innerHTML = `<label class="est-liga"><input type="checkbox" id="est-legenda"${sh.legenda ? ' checked' : ''}${ocupado ? ' disabled' : ''}> Short com legenda</label>
+    corpo.innerHTML = `<label class="est-liga"><input type="checkbox" id="est-legenda"${sh.legenda ? ' checked' : ''}${ocupado ? ' disabled' : ''}> Vídeo com legenda</label>
       ${fazendo ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…</div>` : sh.legenda ? LEGENDA_HTML : '<div class="mini">Sem legenda: o vídeo sai só com o gancho e os letreiros. Ligue para a fala sair escrita embaixo.</div>'}`;
     corpo.querySelector('#est-legenda').addEventListener('change', async (e) => {
       if (await tentar(() => api.shortLegendaLigar({ id: sh.id, ligada: e.target.checked }))) redesenhar();
@@ -1027,7 +1027,7 @@ async function mostrarEstudio(d, caixa) {
     corpo.innerHTML = `${fazendo ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…<span class="mini">leva de 1 a 3 minutos</span></div>` : ''}
       ${ms.length ? ms.map((m, i) => `<div class="est-mo${String(foco) === String(i) ? ' foco' : ''}"><div><b>${esc(MOTION_NOME[m.tipo] || m.tipo)}</b> <span class="mini">${esc(m.de)}–${esc(m.ate)} s</span>${m.frase ? `<div class="mini">"${esc(m.frase)}"</div>` : ''}</div><span class="pl-espaco"></span><button class="btn sutil pequeno" data-mo-ir="${i}">Ir</button><button class="btn sutil pequeno" data-mo-tirar="${i}"${ocupado ? ' disabled' : ''}>Tirar</button></div>`).join('') : '<div class="mini">Nenhuma peça de motion ainda.</div>'}
       <div class="frase"><div><b>Uma peça num ponto:</b> aponte no vídeo (ou marque o trecho na régua), escreva o que quer à esquerda (ex.: "cartão do perfil saindo do celular") e clique em <b>✦ Motion</b>. As outras peças ficam.</div></div>
-      <div class="linha-btn"><button class="btn sutil pequeno" id="est-mo-todo"${ocupado || sh.estado === 'proposta' ? ' disabled' : ''} title="O agente lê a fala inteira e escreve o motion do Short todo, do zero">${ms.length ? 'Refazer o motion todo' : 'Propor o motion todo'}</button></div>`;
+      <div class="linha-btn"><button class="btn sutil pequeno" id="est-mo-todo"${ocupado || sh.estado === 'proposta' ? ' disabled' : ''} title="O agente lê a fala inteira e escreve o motion do vídeo curto todo, do zero">${ms.length ? 'Refazer o motion todo' : 'Propor o motion todo'}</button></div>`;
     corpo.querySelectorAll('[data-mo-ir]').forEach((b) => b.addEventListener('click', () => {
       const v = paraVideo(ms[Number(b.dataset.moIr)].de);
       if (video && v !== null) { video.currentTime = v; video.pause(); }
@@ -1039,7 +1039,7 @@ async function mostrarEstudio(d, caixa) {
   } else {
     const cs = sh.censuras || [];
     corpo.innerHTML = `${cs.length ? cs.map((c, i) => `<div class="est-cens"><div class="est-cens-cab"><b>${esc(c.o_que || 'dado')}</b><span class="mini">${c.de.toFixed(1)}–${c.ate.toFixed(1)} s</span><span class="pl-espaco"></span><button class="btn sutil pequeno" data-cens-ver="${i}">Ver o quadro</button><button class="btn sutil pequeno" data-cens-liberar="${i}">Liberar esta</button></div><div class="est-cens-quadro" id="est-cq-${i}"></div></div>`).join('') : '<div class="mini">Nenhuma censura: nada legível apareceu no take.</div>'}
-      <p class="mini">O quadro aparece SEM o borrão, para você decidir. O que você libera sai deste Short (com as vizinhas do mesmo objeto), não volta na próxima exportação e ensina o agente de privacidade.${sh.liberadas?.length ? ` ${sh.liberadas.length} caixa(s) liberada(s).` : ''}</p>`;
+      <p class="mini">O quadro aparece SEM o borrão, para você decidir. O que você libera sai deste vídeo (com as vizinhas do mesmo objeto), não volta na próxima exportação e ensina o agente de privacidade.${sh.liberadas?.length ? ` ${sh.liberadas.length} caixa(s) liberada(s).` : ''}</p>`;
     corpo.querySelectorAll('[data-cens-ver]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
       b.textContent = 'abrindo…';
@@ -1075,7 +1075,7 @@ async function mostrarEstudio(d, caixa) {
     video.pause();
     // o vídeo pode ser de outro corte: o ponto vai no tempo do Short de agora
     const t = doVideo(video.currentTime);
-    if (t === null) return erro('Esse ponto do vídeo foi cortado fora do Short.');
+    if (t === null) return erro('Esse ponto foi cortado e não está no vídeo curto.');
     estado.estudioPonto = { t: um(t), x, y };
     Object.assign(ponto.style, { left: `${x}%`, top: `${y}%` });
     ponto.hidden = false;
@@ -1090,7 +1090,7 @@ async function mostrarEstudio(d, caixa) {
     const botao = $('#est-enviar');
     botao.disabled = true;
     botao.textContent = 'olhando…';
-    $('#est-conversa').insertAdjacentHTML('beforeend', `<div class="est-msg voce"><b>Você</b>${esc(pedido)}</div><div class="est-msg cortes pensando"><b>Cortes</b><i class="pulso"></i> lendo o Short e o take…</div>`);
+    $('#est-conversa').insertAdjacentHTML('beforeend', `<div class="est-msg voce"><b>Você</b>${esc(pedido)}</div><div class="est-msg cortes pensando"><b>Cortes</b><i class="pulso"></i> lendo o vídeo curto e o take…</div>`);
     $('#est-conversa').scrollTop = 1e6;
     const r = await tentar(() => api.shortCortes({ id: sh.id, pedido, ponto: estado.estudioPonto, trecho: estado.estudioTrecho }));
     if (!r) { botao.disabled = false; botao.textContent = 'Pedir ao Cortes'; raiz.querySelector('.pensando')?.remove(); return; }
@@ -1182,17 +1182,17 @@ async function mostrarEstudio(d, caixa) {
 async function abrirEscolherTake() {
   const lista = await tentar(() => api.shortsTakes());
   if (!lista) return;
-  if (!lista.length) { ir('shorts'); return erro('Nenhum vídeo lido ainda. Aqui na tela Shorts, clique em “Ler o Drive”.'); }
+  if (!lista.length) { ir('shorts'); return erro('Nenhum vídeo lido ainda. Aqui na tela Vídeos curtos, clique em “Ler o Drive”.'); }
   const grupos = {};
   for (const t of lista) (grupos[t.pasta || 'sem pasta'] = grupos[t.pasta || 'sem pasta'] || []).push(t);
   const dur = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s || 0)} s`);
   abrirDialogo(`<div class="tk-escolher">
-    <h3>Qual vídeo vira Short?</h3>
+    <h3>De qual gravação sai o vídeo curto?</h3>
     <input id="tk-busca" placeholder="Procurar pelo nome, pasta ou o que acontece no vídeo" autocomplete="off">
     <div class="tk-corpo">
       <div class="tk-lista" id="tk-lista">${Object.entries(grupos).map(([pasta, ts]) => `<section class="tk-grupo"><div class="tk-pasta">${esc(pasta.replace(/^[^/]*youtube[^/]*(\/ |$)/i, '') || 'raiz do canal')}</div><div class="tk-grade">${ts.map((t) => `<button class="tk-item${t.catalogado ? '' : ' sem'}" data-take="${esc(t.id)}" data-busca="${esc(`${t.nome} ${t.pasta} ${t.descricao || ''}`.toLowerCase())}" title="${esc(t.descricao || 'o Olho ainda não viu este vídeo')}">
         <span class="tk-capa"><img src="short://miniatura/${encodeURIComponent(t.id)}" alt="" loading="lazy" onerror="this.remove()"><span class="tk-dur">${dur(t.segundos)}</span>${t.editado ? '<span class="tk-tag">editado</span>' : ''}</span>
-        <b>${esc(t.nome)}</b><span class="mini">${t.catalogado ? `${t.momentos} momento(s)` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} Short(s) já` : ''}</span></button>`).join('')}</div></section>`).join('')}</div>
+        <b>${esc(t.nome)}</b><span class="mini">${t.catalogado ? `${t.momentos} momento(s)` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} já feito${t.shorts > 1 ? 's' : ''}` : ''}</span></button>`).join('')}</div></section>`).join('')}</div>
       <aside class="tk-lado" id="tk-lado"><div class="mini">Escolha um vídeo à esquerda.</div></aside>
     </div>
     <div class="linha-btn pl-rodape"><span class="pl-espaco"></span><button class="btn sutil pequeno" id="tk-fechar">Fechar</button></div>
@@ -1207,10 +1207,10 @@ async function abrirEscolherTake() {
     $$('.tk-item.on').forEach((x) => x.classList.remove('on'));
     b.classList.add('on');
     const t = lista.find((x) => x.id === b.dataset.take);
-    $('#tk-lado').innerHTML = `<h4>${esc(t.nome)}</h4><div class="mini">${esc(t.pasta)} · ${dur(t.segundos)}${t.shorts ? ` · ${t.shorts} Short(s) já saíram dele` : ''}</div>
-      ${t.descricao ? `<p class="tk-desc">${esc(t.descricao)}</p>` : '<div class="frase atencao"><div>O Olho ainda não viu este vídeo: o Cortes precisa do catálogo dele. Na tela Shorts, clique em “Assistir” antes.</div></div>'}
+    $('#tk-lado').innerHTML = `<h4>${esc(t.nome)}</h4><div class="mini">${esc(t.pasta)} · ${dur(t.segundos)}${t.shorts ? ` · já rendeu ${t.shorts} vídeo${t.shorts > 1 ? 's curtos' : ' curto'}` : ''}</div>
+      ${t.descricao ? `<p class="tk-desc">${esc(t.descricao)}</p>` : '<div class="frase atencao"><div>O Olho ainda não viu este vídeo: o Cortes precisa do catálogo dele. Na tela Vídeos curtos, clique em “Assistir” antes.</div></div>'}
       <label class="sh-campo">O que você quer dele? <span class="mini">(opcional)</span><textarea id="tk-pedido" rows="3" placeholder="Ex.: a parte em que a caixa é aberta"></textarea></label>
-      <div class="linha-btn"><select id="tk-quantos"><option value="">1 a 3</option><option value="1">1 Short</option><option value="2">2 Shorts</option><option value="3">3 Shorts</option></select><span class="pl-espaco"></span><button class="btn" id="tk-propor"${t.catalogado ? '' : ' disabled'}>Fazer Shorts deste vídeo</button></div>`;
+      <div class="linha-btn"><select id="tk-quantos"><option value="">1 a 3</option><option value="1">1 vídeo</option><option value="2">2 vídeos</option><option value="3">3 vídeos</option></select><span class="pl-espaco"></span><button class="btn" id="tk-propor"${t.catalogado ? '' : ' disabled'}>Fazer vídeos curtos com este</button></div>`;
     $('#tk-propor')?.addEventListener('click', async () => {
       const pedido = $('#tk-pedido').value.trim();
       const quantos = Number($('#tk-quantos').value) || undefined;
@@ -1419,18 +1419,18 @@ function analiseCompacta(a) {
     <div class="an2-nums">
       <div><b>${mmss(dur)}</b><span>duração</span></div>
       <div><b class="${parado / dur > 0.3 ? 'yt-desce' : ''}">${Math.round((parado / dur) * 100)}%</b><span>do vídeo perde energia</span></div>
-      <div><b>${x.momentos_shorts.length}</b><span>momentos para Short</span></div>
+      <div><b>${x.momentos_shorts.length}</b><span>momentos para vídeo curto</span></div>
       <div><b class="${dados.length ? 'yt-desce' : 'yt-sobe'}">${dados.length}</b><span>trecho(s) com dado à mostra</span></div>
     </div>
     <div class="an2-tempo">
-      <div class="an2-trilho"><span>Shorts</span><div>${faixa(x.momentos_shorts, 'sh', (t) => t.gancho)}</div></div>
+      <div class="an2-trilho"><span>Curtos</span><div>${faixa(x.momentos_shorts, 'sh', (t) => t.gancho)}</div></div>
       <div class="an2-trilho"><span>Perde energia</span><div>${faixa(perde, 'pe', (t) => t.por_que)}</div></div>
       <div class="an2-trilho"><span>Dado à mostra</span><div>${faixa(dados, 'da', (t) => t.o_que)}</div></div>
       <div class="an2-eixo"><span></span><div>${[0, 0.25, 0.5, 0.75, 1].map((f) => `<em style="left:${f * 100}%">${mmss(dur * f)}</em>`).join('')}</div></div>
     </div>
     <div class="an2-tres">
-      <div><div class="yt-sobre">Momentos para Short</div>${x.momentos_shorts.map((m) => `<div class="an2-item"><span class="yt-chip">${mmss(m.de)}</span><b>${esc(m.gancho)}</b></div>`).join('')}
-        <button class="btn pequeno" style="margin-top:10px" data-shorts-do="${esc(a.episodio)}"${a.fonte?.id ? '' : ' disabled title="os Shorts saem do vídeo que está no Drive"'}>Gerar os 3 Shorts</button></div>
+      <div><div class="yt-sobre">Momentos para vídeo curto</div>${x.momentos_shorts.map((m) => `<div class="an2-item"><span class="yt-chip">${mmss(m.de)}</span><b>${esc(m.gancho)}</b></div>`).join('')}
+        <button class="btn pequeno" style="margin-top:10px" data-shorts-do="${esc(a.episodio)}"${a.fonte?.id ? '' : ' disabled title="os vídeos curtos saem do vídeo que está no Drive"'}>Gerar os 3 vídeos curtos</button></div>
       <div><div class="yt-sobre">Onde perde energia</div>${perde.map((p) => `<div class="an2-item"><span class="yt-chip">${mmss(p.de)}</span>${curto(p.por_que, 2)}</div>`).join('') || '<span class="mini">nenhum trecho</span>'}</div>
       <div><div class="yt-sobre">Levar para o próximo</div>${(x.para_o_proximo || []).map((p) => `<div class="an2-item">${curto(p, 2)}</div>`).join('')}</div>
     </div>
@@ -1452,7 +1452,7 @@ async function mostrarEpisodios() {
     const feita = an.feitas[e.episodio];
     const andando = an.andando[e.episodio];
     const noDrive = an.editados.some((x) => x.episodio === e.episodio);
-    const tem = [e.pasta?.takes ? `${e.pasta.takes} takes` : '', e.titulos.length ? `${e.titulos.length} títulos` : '', e.hashtags.length ? 'hashtags' : '', e.shorts ? `${e.shorts} Shorts` : '', e.video ? `${mil(e.video.views)} views` : ''].filter(Boolean);
+    const tem = [e.pasta?.takes ? `${e.pasta.takes} takes` : '', e.titulos.length ? `${e.titulos.length} títulos` : '', e.hashtags.length ? 'hashtags' : '', e.shorts ? `${e.shorts} vídeos curtos` : '', e.video ? `${mil(e.video.views)} views` : ''].filter(Boolean);
     // sem título não há pasta (o título é o nome dela no Drive): diz onde escrever
     const pasta = !e.titulo ? '<span class="mini ep-falta">← escreva o título para criar a pasta no Drive</span>'
       : !e.pasta ? `<button class="btn pequeno" data-ep-pasta="${esc(e.episodio)}"${d.podeEscrever ? '' : ' disabled'}>Criar pasta no Drive</button>`
@@ -1689,7 +1689,7 @@ const EQUIPE = [
   { agente: 'roteiro', nome: 'Roteiro', papel: 'cenas, fala e teleprompter', sigla: 'Ro', porPauta: true },
   { agente: 'titulos', nome: 'Títulos', papel: 'títulos com emoji e thumbs', sigla: 'Ti', porPauta: true },
   { agente: 'busca', nome: 'Busca', papel: 'hashtags e título que atraem', sigla: 'Bu', porPauta: true },
-  { agente: 'cortes', nome: 'Cortes', papel: 'propõe os Shorts (tela Shorts)', sigla: 'Sh', porPauta: true },
+  { agente: 'cortes', nome: 'Cortes', papel: 'propõe os trechos (tela Vídeos curtos)', sigla: 'Sh', porPauta: true },
 ];
 // "Refazer" sozinho é ambíguo: no cartão da pauta ficariam dois lado a lado
 const REFAZER = { leitura: 'Refazer', pauta: 'Novas pautas', comunidade: 'Sugerir de novo', roteiro: 'Refazer roteiro', titulos: 'Refazer títulos', busca: 'Medir de novo', cortes: 'Propor de novo' };
@@ -1818,7 +1818,7 @@ function detalhePauta(c, p) {
     <div class="yt-detalhe-dir">
       <div class="yt-sobre">Gravar de B-roll</div>
       <ul class="yt-broll">${p.broll.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
-      ${p.short ? `<div class="yt-short"><div class="yt-sobre">O Short que sai daqui</div>${esc(p.short)}</div>` : ''}
+      ${p.short ? `<div class="yt-short"><div class="yt-sobre">O vídeo curto que sai daqui</div>${esc(p.short)}</div>` : ''}
     </div>
 
     <div class="yt-entregas">
@@ -1882,7 +1882,7 @@ async function mostrarAjustes() {
     </div>
     <div class="aj-bloco">
       <h3>Google</h3>
-      <div class="mini">${a.google.conectado ? `Conectado neste computador desde ${esc(quandoFoi(a.google.conectadoEm))}. É por ele que o Short vai ao Drive.` : 'Não conectado neste computador. Sem ele o Short não vai ao Drive.'}</div>
+      <div class="mini">${a.google.conectado ? `Conectado neste computador desde ${esc(quandoFoi(a.google.conectadoEm))}. É por ele que o vídeo curto vai ao Drive.` : 'Não conectado neste computador. Sem ele o vídeo curto não vai ao Drive.'}</div>
       ${a.temCliente ? '' : `<div class="linha-btn"><input id="aj-cliente-id" placeholder="ID do cliente OAuth" autocomplete="off"><input id="aj-cliente-segredo" placeholder="segredo" autocomplete="off"><button class="btn sutil" id="aj-cliente">Guardar</button></div>`}
       <div class="linha-btn"><button class="btn" id="aj-google"${a.temCliente ? '' : ' disabled'}>${a.google.conectado ? 'Conectar de novo' : 'Conectar o Google'}</button></div>
     </div>
@@ -1903,7 +1903,7 @@ async function mostrarAjustes() {
     </div>
     <div class="aj-bloco">
       <h3>Motor de vídeo</h3>
-      <div class="mini">${esc(a.projeto.dir)} · ${a.projeto.existe ? (a.projeto.instalado ? 'instalado' : 'falta instalar: use o botão na tela Shorts') : 'falta instalar: use o botão na tela Shorts'}</div>
+      <div class="mini">${esc(a.projeto.dir)} · ${a.projeto.existe ? (a.projeto.instalado ? 'instalado' : 'falta instalar: use o botão na tela Vídeos curtos') : 'falta instalar: use o botão na tela Vídeos curtos'}</div>
     </div>`;
   $('#pf-ok').addEventListener('click', async () => {
     const campos = Object.fromEntries($$('[data-pf]', caixa).map((c) => [c.dataset.pf, c.value]));
@@ -1976,20 +1976,20 @@ async function mostrarHoje() {
       return `<div class="hj-agora bloco"><div class="hj-agora-vazio"><div class="hj-mais">+</div></div><div>
         <div class="yt-sobre hj-sobre">Faça isto agora</div>
         <h2 class="hj-titulo">Escolha um vídeo</h2>
-        <p>A IA assiste o episódio, acha os melhores trechos e monta os Shorts com legenda e o texto das três redes. Você só revisa.</p>
-        <div class="linha-btn"><button class="btn grande-hj" data-hj="escolher">Fazer Shorts novos</button></div></div></div>`;
+        <p>A IA assiste o episódio, acha os melhores trechos e monta os vídeos curtos, com legenda e o texto para Shorts, Reels e TikTok. Você só revisa.</p>
+        <div class="linha-btn"><button class="btn grande-hj" data-hj="escolher">Fazer vídeos curtos</button></div></div></div>`;
     }
     const s = a.short;
     const texto = {
       revisar: s.barrado ? ['Ajuste', `A privacidade barrou o vídeo: ${s.barrado}. Abra no estúdio, ajuste o trecho e exporte de novo.`, 'Abrir no estúdio'] : ['Revise', `A IA cortou este trecho${s.episodio ? ` do ${nomeEpisodio(s.episodio)}` : ''}, colocou a legenda e escreveu o texto para as três redes. Falta você assistir e aprovar.`, 'Assistir e revisar'],
       gerar: ['Gere', 'O texto está pronto; falta o vídeo. A exportação leva alguns minutos e roda sozinha: dá para fazer outra coisa enquanto isso.', 'Gerar o vídeo'],
-      esperar: ['Aguarde', 'Este Short está exportando agora. Ele aparece aqui para revisar quando terminar.', 'Abrir no estúdio'],
+      esperar: ['Aguarde', 'Este vídeo está exportando agora. Ele aparece aqui para revisar quando terminar.', 'Abrir no estúdio'],
     }[a.acao];
     return `<div class="hj-agora bloco">${miniaturaHoje(s, { selo: a.acao === 'revisar' && !s.barrado ? '<span class="hj-selo vez">Sua vez</span>' : SELO[s.estacao](s), classe: 'grande' })}<div>
       <div class="yt-sobre hj-sobre">Faça isto agora</div>
       <h2 class="hj-titulo">${texto[0]} “${esc(s.titulo)}”</h2>
       <p>${esc(texto[1])}</p>
-      <div class="hj-meta"><div><b>${segundos(s.segundos)}</b>duração</div><div><b>${esc(nomeEpisodio(s.episodio))}</b>de onde veio</div><div><b>3 redes</b>TikTok, YouTube, Instagram</div></div>
+      <div class="hj-meta"><div><b>${segundos(s.segundos)}</b>duração</div><div><b>${esc(nomeEpisodio(s.episodio))}</b>de onde veio</div><div><b>3 redes</b>Shorts, Reels e TikTok</div></div>
       <div class="linha-btn"><button class="btn grande-hj" data-hj="agora" data-id="${esc(s.id)}"${a.acao === 'gerar' && !estado.projetoInstalado ? '' : ''}>${texto[2]}</button></div></div></div>`;
   };
   const fila = h.fila.map((s) => `<button class="hj-item" data-hj-short="${esc(s.id)}" data-estacao="${esc(s.estacao)}">${miniaturaHoje(s, { selo: SELO[s.estacao](s) })}<b>${esc(s.titulo)}</b><small>${esc(nomeEpisodio(s.episodio))} · ${esc(LEGENDA_FILA[s.estacao](s))}</small></button>`).join('');
@@ -1999,13 +1999,13 @@ async function mostrarHoje() {
     <div class="hj-cabeca">
       <div>
         <div class="yt-sobre hj-sobre">${esc(diaPorExtenso(h.dia))}</div>
-        <h1>${saudacao()}${h.criador ? `, ${esc(h.criador.split(' ')[0])}` : ''}.<br><em>${c.revisar ? `${c.revisar} Short${c.revisar > 1 ? 's esperam' : ' espera'} você.` : c.gerando ? 'Tem Short exportando.' : 'Bora fazer o próximo?'}</em></h1>
+        <h1>${saudacao()}${h.criador ? `, ${esc(h.criador.split(' ')[0])}` : ''}.<br><em>${c.revisar ? `${c.revisar} vídeo${c.revisar > 1 ? 's curtos esperam' : ' curto espera'} você.` : c.gerando ? 'Tem vídeo exportando.' : 'Bora fazer o próximo?'}</em></h1>
         <div class="traco-titulo"></div>
       </div>
-      <button class="btn grande-hj" data-hj="escolher">＋ Fazer Shorts novos</button>
+      <button class="btn grande-hj" data-hj="escolher">＋ Fazer vídeos curtos</button>
     </div>
     ${!h.podeEnviar ? `<div class="frase atencao hj-aviso"><div><b>Ainda não dá para mandar ao Drive:</b> ${esc(h.porQueNaoEnvia)}.</div><button class="btn pequeno" data-hj="configurar">Configurar</button></div>` : ''}
-    ${h.cortesRodando ? '<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os Shorts aparecem na fila e exportam sozinhos.</div></div>' : ''}
+    ${h.cortesRodando ? '<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os vídeos curtos aparecem na fila e exportam sozinhos.</div></div>' : ''}
     <div class="hj-caminho">
       ${estacao(1, 'Escolher o vídeo', c.ideia ? `${c.ideia} ideia${c.ideia > 1 ? 's' : ''} esperando vídeo` : 'a IA acha os trechos', 'escolher', a.acao === 'escolher' || a.acao === 'gerar')}
       <span class="hj-seta">→</span>
@@ -2026,14 +2026,14 @@ async function mostrarHoje() {
   caixa.querySelectorAll('[data-hj]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     const o = b.dataset.hj;
-    if (o === 'escolher') return abrirPaleta('Fazer Shorts');
+    if (o === 'escolher') return abrirPaleta('Fazer vídeos curtos');
     if (o === 'configurar') return ir('ajustes');
     if (o === 'agora') return abrirDaFila(a.short);
   }));
   caixa.querySelectorAll('[data-hj-estacao]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     const o = b.dataset.hjEstacao;
-    if (o === 'escolher') return abrirPaleta('Fazer Shorts');
+    if (o === 'escolher') return abrirPaleta('Fazer vídeos curtos');
     if (o === 'revisar') { const s = h.fila.find((x) => x.estacao === 'revisar'); return s ? abrirDaFila(s) : null; }
     if (o === 'enviados') return ir('shorts');
   }));
@@ -2131,20 +2131,20 @@ const MAC = /Mac/.test(navigator.platform);
 function comandosDaPaleta() {
   const h = estado.hoje;
   const lista = [
-    { grupo: 'Fazer Shorts', icone: '🎬', nome: 'Fazer Shorts do material', sub: 'a IA escolhe os melhores trechos', fazer: () => rodarCortes() },
-    { grupo: 'Fazer Shorts', icone: '📂', nome: 'Escolher o vídeo do Drive', sub: 'você escolhe; a IA corta só dele', fazer: () => { ir('shorts'); abrirEscolherTake(); } },
+    { grupo: 'Fazer vídeos curtos', icone: '🎬', nome: 'Fazer vídeos curtos do material', sub: 'a IA escolhe os melhores trechos', fazer: () => rodarCortes() },
+    { grupo: 'Fazer vídeos curtos', icone: '📂', nome: 'Escolher o vídeo do Drive', sub: 'você escolhe; a IA corta só dele', fazer: () => { ir('shorts'); abrirEscolherTake(); } },
     // o episódio da pauta às vezes traz anotação ("V5 [confirmar numeração…]"): na paleta, só o V5
     ...(h?.pautas || []).slice(0, 6).map((p) => {
       const ep = /^V\d+/.exec(p.episodio || '')?.[0];
       const titulo = String(p.titulo || '').toLowerCase().replace(/^./, (c) => c.toUpperCase());
-      return { grupo: 'Fazer Shorts', icone: '🎬', nome: ep ? `Fazer Shorts do ${nomeEpisodio(ep)}` : 'Fazer Shorts de uma pauta', sub: titulo.length > 60 ? `${titulo.slice(0, 58)}…` : titulo, fazer: () => rodarCortes(p.id) };
+      return { grupo: 'Fazer vídeos curtos', icone: '🎬', nome: ep ? `Fazer vídeos curtos do ${nomeEpisodio(ep)}` : 'Fazer vídeos curtos de uma pauta', sub: titulo.length > 60 ? `${titulo.slice(0, 58)}…` : titulo, fazer: () => rodarCortes(p.id) };
     }),
   ];
   const proximo = h?.fila?.find((s) => s.estacao === 'revisar');
   if (proximo) lista.push({ grupo: 'Ir', icone: '▶️', nome: `Revisar “${proximo.titulo}”`, sub: 'o próximo da fila', fazer: () => abrirDaFila(proximo) });
   lista.push(
     { grupo: 'Ir', icone: '🏠', nome: 'Hoje', fazer: () => ir('hoje') },
-    { grupo: 'Ir', icone: '🎞️', nome: 'Shorts (todos)', fazer: () => ir('shorts') },
+    { grupo: 'Ir', icone: '🎞️', nome: 'Vídeos curtos (todos)', fazer: () => ir('shorts') },
     { grupo: 'Ir', icone: '✨', nome: 'Perguntar ao Diretor', fazer: () => ir('diretor') },
     { grupo: 'Ir', icone: '📺', nome: 'Episódios', fazer: () => ir('episodios') },
     { grupo: 'Ir', icone: '🎬', nome: 'Editar o episódio longo', sub: 'na ordem, sem pausas, vícios e retakes', fazer: () => ir('longo') },
@@ -2156,7 +2156,7 @@ function comandosDaPaleta() {
 }
 async function rodarCortes(pautaId) {
   const p = api.canalRodar({ agente: 'cortes', pautaId });
-  erro('A IA está escolhendo os trechos (1 a 2 minutos). Os Shorts aparecem em Hoje e exportam sozinhos.');
+  erro('A IA está escolhendo os trechos (1 a 2 minutos). Os vídeos curtos aparecem em Hoje e exportam sozinhos.');
   if (estado.tela === 'hoje') setTimeout(mostrarHoje, 400);
   const r = await tentar(() => p);
   if (r?.vazio) erro(r.motivo);
@@ -2209,10 +2209,10 @@ if ($('#atalho-comando')) $('#atalho-comando').textContent = MAC ? '⌘K' : 'Ctr
  */
 const PASSO_TEXTO = {
   canal: { sobre: 'Passo 1', titulo: 'Primeiro, <em>o seu canal.</em>', texto: 'Três respostas bastam para começar. O resto (cores, hashtags, referências) fica aqui embaixo.' },
-  google: { sobre: 'Passo 2', titulo: 'Agora, <em>conecte o Google.</em>', texto: 'É por ele que o app lê os seus vídeos e manda os Shorts ao Drive. O MovieIA nunca apaga nem move arquivo seu.', ajuda: 'Você cria o seu próprio cliente em Google Cloud › APIs e serviços › Credenciais, do tipo “App para computador”. O passo a passo está no GUIA-DA-IA.md.' },
+  google: { sobre: 'Passo 2', titulo: 'Agora, <em>conecte o Google.</em>', texto: 'É por ele que o app lê os seus vídeos e manda os vídeos curtos ao Drive. O MovieIA nunca apaga nem move arquivo seu.', ajuda: 'Você cria o seu próprio cliente em Google Cloud › APIs e serviços › Credenciais, do tipo “App para computador”. O passo a passo está no GUIA-DA-IA.md.' },
   pasta: { sobre: 'Passo 3', titulo: 'Onde moram <em>os vídeos?</em>', texto: 'Cole o link da pasta do canal no Drive. Dentro dela, uma pasta “Youtube” com uma pasta por episódio.' },
   youtube: { sobre: 'Passo 4 · opcional', titulo: 'Quer ver <em>o que viraliza?</em>', texto: 'Com a sua chave do YouTube, a tela Referências mostra o que está bombando no nicho. Dá para fazer depois.' },
-  primeiro: { sobre: 'Último passo', titulo: 'Agora, <em>o primeiro Short.</em>', texto: 'Escolha um vídeo. A IA assiste, acha os melhores trechos e monta os Shorts. Você revisa e manda ao Drive.' },
+  primeiro: { sobre: 'Último passo', titulo: 'Agora, <em>o primeiro vídeo curto.</em>', texto: 'Escolha um vídeo. A IA assiste, acha os melhores trechos e monta os vídeos curtos. Você revisa e manda ao Drive.' },
 };
 async function mostrarConfigurar() {
   const caixa = $('#configurar-caixa');
@@ -2221,7 +2221,7 @@ async function mostrarConfigurar() {
   const ver = estado.passoConfigurar && e.passos.some((p) => p.id === estado.passoConfigurar) ? estado.passoConfigurar : e.atual;
   const volta = 2 * Math.PI * 150;
   const corpo = () => {
-    if (!ver) return `<div class="cf-etapa"><div class="yt-sobre hj-sobre">Tudo pronto</div><h1>O MovieIA está <em>configurado.</em></h1><p>Canal, Google, pasta e o primeiro Short no Drive. Os ajustes ficam aqui embaixo, se precisar mudar algo.</p><div class="linha-btn"><button class="btn grande-hj" data-cf="hoje">Ir para Hoje</button></div></div>`;
+    if (!ver) return `<div class="cf-etapa"><div class="yt-sobre hj-sobre">Tudo pronto</div><h1>O MovieIA está <em>configurado.</em></h1><p>Canal, Google, pasta e o primeiro vídeo curto no Drive. Os ajustes ficam aqui embaixo, se precisar mudar algo.</p><div class="linha-btn"><button class="btn grande-hj" data-cf="hoje">Ir para Hoje</button></div></div>`;
     const t = PASSO_TEXTO[ver];
     const feito = e.passos.find((p) => p.id === ver).feito;
     let campos = '';
@@ -2248,7 +2248,7 @@ async function mostrarConfigurar() {
   caixa.querySelectorAll('[data-cf]').forEach((b) => b.addEventListener('click', async () => {
     const o = b.dataset.cf;
     if (o === 'hoje') return ir('hoje');
-    if (o === 'escolher') { ir('hoje'); return abrirPaleta('Fazer Shorts'); }
+    if (o === 'escolher') { ir('hoje'); return abrirPaleta('Fazer vídeos curtos'); }
     if (o === 'canal') { if (await tentar(() => api.perfilDefinir({ campos: { canal: $('#cf-canal').value, criador: $('#cf-criador').value, assunto: $('#cf-assunto').value } }))) depois(); return; }
     if (o === 'pular') { if (await tentar(() => api.configurarPularYoutube())) depois(); return; }
     if (o === 'yt') { if (await tentar(() => api.youtubeChave({ chave: $('#cf-yt').value }))) depois(); return; }
@@ -2293,7 +2293,7 @@ async function mostrarLongo() {
   const eps = await tentar(() => api.longoEpisodios());
   if (!eps || estado.tela !== 'longo' || !caixa) return;
   if (!eps.length) {
-    caixa.innerHTML = '<h1>Editar o episódio longo</h1><div class="traco-titulo"></div><div class="vazio" style="margin-top:24px">Nenhum episódio com gravações ainda. No Drive, elas ficam em “Youtube › N. Título”, soltas dentro da pasta do episódio. Já estão lá? Na tela Shorts, clique em “Ler o Drive”.</div>';
+    caixa.innerHTML = '<h1>Editar o episódio longo</h1><div class="traco-titulo"></div><div class="vazio" style="margin-top:24px">Nenhum episódio com gravações ainda. No Drive, elas ficam em “Youtube › N. Título”, soltas dentro da pasta do episódio. Já estão lá? Na tela Vídeos curtos, clique em “Ler o Drive”.</div>';
     return;
   }
   if (!estado.longoEp || !eps.some((e) => e.ep === estado.longoEp)) estado.longoEp = (eps.find((e) => e.comPalavras) || eps[eps.length - 1]).ep;

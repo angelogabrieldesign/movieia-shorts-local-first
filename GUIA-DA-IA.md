@@ -1,7 +1,7 @@
 # Guia para a IA: configurar o MovieIA para o canal de quem vai usar
 
 Você é a IA (Claude Code, Codex, Cursor…) de uma pessoa que clonou este repositório para fazer
-os Shorts do **próprio** canal. O app vem cru: sem canal, sem conta, sem vídeo. Seu trabalho é
+os vídeos curtos (Shorts, Reels e TikTok) do **próprio** canal. O app vem cru: sem canal, sem conta, sem vídeo. Seu trabalho é
 deixá-lo funcionando com ela, conversando.
 
 Fale na língua da pessoa, em frases curtas. Diga o que vai fazer antes de fazer. O que só ela
@@ -145,14 +145,14 @@ npm run cli -- canal olho       # a IA assiste os vídeos (alguns quadros de cad
 Pastas chamadas "Nota Fiscal" e "Documentos" nunca são lidas. Mesmo assim, use uma pasta só com
 material do canal.
 
-Quem não numera os vídeos pode deixar tudo numa pasta comum: os Shorts vão para uma pasta
-"Shorts" na raiz, que o app cria com o próximo número livre ("3. Shorts", por exemplo).
+Quem não numera os vídeos pode deixar tudo numa pasta comum: os vídeos curtos vão para uma
+pasta "Shorts" na raiz, que o app cria com o próximo número livre ("3. Shorts", por exemplo).
 
-Na janela, o botão **Ler o Drive**, na tela Shorts, faz os dois últimos comandos.
+Na janela, o botão **Ler o Drive**, na tela Vídeos curtos, faz os dois últimos comandos.
 
-## 7. O primeiro Short
+## 7. O primeiro vídeo curto
 
-Na janela: **Fazer Shorts novos** → escolher o vídeo → esperar → revisar → mandar ao Drive.
+Na janela: **Fazer vídeos curtos** → escolher o vídeo → esperar → revisar → mandar ao Drive.
 
 Pela linha de comando:
 
@@ -200,7 +200,7 @@ npm run empacotar:windows       # rode num Mac: gera ~/Desktop/MovieIA-Windows.z
 ```
 
 Os dois usam a mesma pasta de dados do `npm run dev`. No app instalado, o motor vai para
-`<dados>/motor` e se instala pelo botão da tela Shorts.
+`<dados>/motor` e se instala pelo botão da tela Vídeos curtos.
 
 ## 11. Se você for mudar o código
 

@@ -3,7 +3,7 @@
   "productName": "MovieIA",
   "version": "0.1.0",
   "private": true,
-  "description": "Estúdio de Shorts e episódios que roda no seu computador: a IA acha os trechos, você revisa, o app legenda, censura dado pessoal e entrega o vídeo pronto",
+  "description": "Estúdio de vídeos curtos (Shorts, Reels e TikTok) e episódios que roda no seu computador: a IA acha os trechos, você revisa, o app legenda, censura dado pessoal e entrega o vídeo pronto",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -21,6 +21,8 @@
   },
   "keywords": [
     "shorts",
+    "reels",
+    "tiktok",
     "video",
     "local-first"
   ],

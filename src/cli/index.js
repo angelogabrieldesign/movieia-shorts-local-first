@@ -152,7 +152,7 @@ async function cmdShort(args) {
   }
   if (id === 'takes') {
     // os vídeos para escolher qual vira Short: cortes --take <id>
-    for (const t of shorts.takesParaEscolher(store.carregar())) console.log(`  ${t.id}  ${String(Math.round(t.segundos || 0)).padStart(5)} s  ${t.catalogado ? `${t.momentos} momentos` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} Short(s)` : ''}  ${t.nome}  (${t.pasta})`);
+    for (const t of shorts.takesParaEscolher(store.carregar())) console.log(`  ${t.id}  ${String(Math.round(t.segundos || 0)).padStart(5)} s  ${t.catalogado ? `${t.momentos} momentos` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} vídeo(s) curto(s)` : ''}  ${t.nome}  (${t.pasta})`);
     return console.log('\n  propor deste vídeo: cortes --take <id> [--pedido "o que você quer dele"]\n');
   }
   if (id === 'limpar') {
@@ -164,7 +164,7 @@ async function cmdShort(args) {
   const todos = shorts.garantir(base);
   if (!id) {
     const lista = Object.values(todos);
-    if (!lista.length) return console.log('\n  nenhum Short ainda — cortes\n');
+    if (!lista.length) return console.log('\n  nenhum vídeo curto ainda — cortes\n');
     for (const sh of lista) console.log(`  ${sh.id}  ${sh.estado.padEnd(9)} ${sh.formato.padEnd(10)} ${sh.gancho}${sh.arquivo ? `\n             ${sh.arquivo}` : ''}${sh.motivo ? `\n             ⚠ ${sh.motivo}` : ''}`);
     return console.log('');
   }
@@ -247,10 +247,10 @@ async function cmdShort(args) {
   if (['tempo', 'aparar', 'remover', 'restaurar'].includes(acao)) {
     if (acao !== 'tempo') {
       const r = comBase((b) => shorts.comPasso(b, id, () => (acao === 'aparar' ? shorts.aparar(b, id, { inicio: o.inicio, fim: o.fim }) : acao === 'remover' ? shorts.remover(b, id, { de: o.de, ate: o.ate }) : shorts.restaurar(b, id, Number(resto[0])))));
-      console.log(`\n✓ corte ${r.short.inicio}–${r.short.fim} s do take · ${shorts.tempoTrecho(r.short)} s de Short${r.avisos.length ? `\n  ⚠ ${r.avisos.join('\n  ⚠ ')}` : ''}`);
+      console.log(`\n✓ corte ${r.short.inicio}–${r.short.fim} s do take · ${shorts.tempoTrecho(r.short)} s de vídeo curto${r.avisos.length ? `\n  ⚠ ${r.avisos.join('\n  ⚠ ')}` : ''}`);
     }
     const l = shorts.linhaDoTempo(store.carregar(), id);
-    console.log(`\n  ${l.take.nome} · ${l.take.segundos} s · corte ${l.corte.inicio}–${l.corte.fim} s · ${l.corte.segundos} s de Short`);
+    console.log(`\n  ${l.take.nome} · ${l.take.segundos} s · corte ${l.corte.inicio}–${l.corte.fim} s · ${l.corte.segundos} s de vídeo curto`);
     l.corte.removidos.forEach((r, i) => console.log(`  ✂ ${i}  ${r.de}–${r.ate} s cortado fora`));
     if (l.videoVelho) console.log(`  ⚠ o vídeo exportado é de outro corte: short ${id} gerar`);
     for (const m of l.momentos) console.log(`  ${l.corte.inicio < m.ate && l.corte.fim > m.de ? '▮' : '▯'} ${String(m.de).padStart(5)}–${String(m.ate).padEnd(5)} ${m.o_que || ''}`);
@@ -520,12 +520,12 @@ async function cmdAnalisar([ep, arquivo]) {
   for (const x of a.explicado) console.log(`    · ${x}`);
   console.log(`\n  Ritmo: ${a.ritmo?.geral || ''}`);
   for (const x of a.ritmo?.perde_energia || []) console.log(`    ↓ ${x.de}–${x.ate} s: ${x.por_que}`);
-  console.log('\n  Momentos para Shorts:');
+  console.log('\n  Momentos para vídeos curtos:');
   for (const m of a.momentos_shorts) console.log(`    ${m.de}–${m.ate} s [${m.tipo_gancho}] "${m.gancho}" — ${m.por_que}`);
   if ((a.dados_visiveis || []).length) { console.log('\n  ⚠ DADO PESSOAL À MOSTRA:'); for (const d of a.dados_visiveis) console.log(`    ${d.de}–${d.ate} s: ${d.o_que}`); }
   console.log(`\n  Título/thumb: ${a.titulo_thumb}\n\n  Para o próximo:`);
   for (const x of a.para_o_proximo || []) console.log(`    · ${x}`);
-  console.log(`\n  3 Shorts deste episódio: cortes ${episodio}\n`);
+  console.log(`\n  3 vídeos curtos deste episódio: cortes ${episodio}\n`);
 }
 
 /**
@@ -543,7 +543,7 @@ async function cmdEpisodio([a, sub, ...resto]) {
   if (!a) {
     const base = store.carregar();
     console.log('');
-    for (const e of episodios.listar(base)) console.log(`  ${e.episodio.padEnd(4)} ${e.etapa.padEnd(10)} ${(e.titulo || '(sem título)').slice(0, 56).padEnd(56)}  ${e.pasta ? `pasta ✓${e.pastaDesatualizada ? ' (nome antigo)' : ''}` : 'sem pasta'}${e.temRoteiro ? ' · roteiro' : ''}${e.analisado ? ' · analisado' : ''}${e.shorts ? ` · ${e.shorts} Shorts` : ''}${e.video ? ` · ${e.video.views} views` : ''}`);
+    for (const e of episodios.listar(base)) console.log(`  ${e.episodio.padEnd(4)} ${e.etapa.padEnd(10)} ${(e.titulo || '(sem título)').slice(0, 56).padEnd(56)}  ${e.pasta ? `pasta ✓${e.pastaDesatualizada ? ' (nome antigo)' : ''}` : 'sem pasta'}${e.temRoteiro ? ' · roteiro' : ''}${e.analisado ? ' · analisado' : ''}${e.shorts ? ` · ${e.shorts} vídeos curtos` : ''}${e.video ? ` · ${e.video.views} views` : ''}`);
     return console.log(`\n  próximo: ${episodios.proximo(base)}   ${episodios.podeEscrever(dir) ? '' : '(para criar pasta: google conectar)'}\n`);
   }
   const ep = episodios.chave(a);
@@ -1090,18 +1090,18 @@ function cmdVersao() {
 }
 
 const AJUDA = `
-  MovieIA — o estúdio dos Shorts
+  MovieIA — o estúdio de vídeos curtos
 
   hoje                                     o que fazer agora, a fila e o que postar hoje
   perfil [--canal … | nicho … | textos]    quem é o canal: o app inteiro parte daqui
-  configurar [pular-youtube]               o primeiro uso: canal, Google, pasta, YouTube, primeiro Short
+  configurar [pular-youtube]               o primeiro uso: canal, Google, pasta, YouTube, primeiro vídeo curto
   longo V3 [transcrever | limpar | aprovar | exportar | premiere | baixar]   o episódio longo
 
   drive pasta <link>                       a pasta da marca no Drive (a que tem uma "Youtube" dentro)
   drive                                    indexa o material · drive baixar <id> [pasta]
   canal olho                               o Olho cataloga os vídeos (5 quadros de cada)
   cortes [--take <id>] [--pedido "…"]      o Cortes propõe e já exporta (--so-texto: só o texto)
-  short                                    os Shorts · short takes · short <id> …
+  short                                    os vídeos curtos · short takes · short <id> …
   short <id> enviar                        exporta se precisa, confere e envia (.mp4 + .post.json)
   short instalar-motor                     instala o motor de vídeo (uma vez, alguns minutos)
   projeto [<pasta>]                        onde está o motor · aponta para outra pasta
@@ -1109,7 +1109,7 @@ const AJUDA = `
   diretor [V5] "mensagem"                  conversa com o Diretor (geral ou do episódio)
   canal leitura|pauta|roteiro|titulos|busca a Equipe (roteiro e títulos pedem a pauta)
   episodio [V4 titulo|pasta|falas|montar]  os episódios da série
-  analisar [V5 [arquivo]]                  a análise do editado (momentos para Shorts)
+  analisar [V5 [arquivo]]                  a análise do editado (momentos para vídeos curtos)
   radar [atualizar | tema "…"]             as referências do nicho
   entregas [buscar]                        números do canal vindos de fora (opcional; veja o guia)
   youtube chave <AIza…>                    a chave de API do YouTube (Radar e hashtags)

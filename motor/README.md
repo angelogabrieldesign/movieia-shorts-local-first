@@ -1,6 +1,6 @@
 # Motor de vídeo
 
-Corta, legenda e desenha o Short, com o [Remotion](https://www.remotion.dev). O MovieIA chama este projeto por linha de comando; dá para usar sozinho também.
+Corta, legenda e desenha o vídeo curto (Shorts, Reels e TikTok), com o [Remotion](https://www.remotion.dev). O MovieIA chama este projeto por linha de comando; dá para usar sozinho também.
 
 ## Instalar
 
@@ -30,14 +30,14 @@ npm run previa
 npm run studio
 ```
 
-O primeiro comando grava a legenda ao lado do vídeo; o segundo faz o Short. `npm run previa` monta a prévia que o app mostra, e `npm run studio` abre o editor do Remotion.
+O primeiro comando grava a legenda ao lado do vídeo; o segundo faz o vídeo curto. `npm run previa` monta a prévia que o app mostra, e `npm run studio` abre o editor do Remotion.
 
 | Pasta | O que vai nela |
 |---|---|
 | `public/takes/` | os vídeos (1080 × 1920, H.264) |
 | `public/canal/` | a sua logo |
 | `public/sons/` | os seus efeitos ([quais nomes](public/sons/LEIA-ME.md)) |
-| `out/` | os Shorts prontos |
+| `out/` | os vídeos curtos prontos |
 
 Nada disso vai para o git.
 
@@ -59,7 +59,7 @@ Nada disso vai para o git.
 }
 ```
 
-- `marca` e `sons` são opcionais. Sem logo, aparece o nome ou o @; sem nada, o Short sai sem marca.
+- `marca` e `sons` são opcionais. Sem logo, aparece o nome ou o @; sem nada, o vídeo sai sem marca.
 - `cor` pinta a barra de progresso, os botões e os brilhos. `corLegenda` pinta a palavra que está sendo falada; branca, não há destaque.
 - As peças de `motion` são `apontar`, `perfil`, `nfc`, `link`, `numero` e `presente`. Os campos de cada uma estão em `src/Short/motion.tsx`.
 

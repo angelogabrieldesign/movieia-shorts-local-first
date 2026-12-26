@@ -58,7 +58,7 @@ test('id inventado, estado errado e parâmetro faltando voltam como falha', () =
   assert.match(f({ tipo: 'voar' }), /ação "voar" não existe/);
   assert.match(f({ tipo: 'exportar_short', shortId: 'inventado' }), /shortId não existe/);
   assert.match(f({ tipo: 'exportar_short', shortId: 'sh1' }), /aprove o texto antes/);
-  assert.match(f({ tipo: 'aprovar_short', shortId: 'sh1' }), /só se aprova Short pronto/);
+  assert.match(f({ tipo: 'aprovar_short', shortId: 'sh1' }), /só se aprova vídeo curto pronto/);
   assert.match(f({ tipo: 'rodar_agente', agente: 'roteiro' }), /precisa do pautaId/);
   assert.equal(f({ tipo: 'rodar_agente', agente: 'roteiro', pautaId: 'p1' }), '');
   assert.match(f({ tipo: 'reprovar_short', shortId: 'sh1', motivos: ['porque sim'] }), /pede o motivo/);

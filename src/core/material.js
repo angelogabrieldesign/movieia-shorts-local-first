@@ -186,7 +186,7 @@ async function olhar(base, { diretorioDados, bin = require('./claude').acharClau
   const claude = require('./claude');
   const shorts = require('./shorts');
   if (!bin) throw new Error('não achei o Claude Code neste computador — o Olho precisa dele');
-  if (!shorts.estadoProjeto(base).instalado) throw new Error('o Olho usa o ffmpeg do motor de vídeo, que ainda não está instalado (tela Shorts, ou short instalar-motor)');
+  if (!shorts.estadoProjeto(base).instalado) throw new Error('o Olho usa o ffmpeg do motor de vídeo, que ainda não está instalado (tela Vídeos curtos, ou short instalar-motor)');
   base.canalDrive.descricoes = base.canalDrive.descricoes || {};
   // a descrição feita só pela miniatura não tem `momentos`: é refeita
   const faltam = (base.canalDrive.indice?.itens || []).filter((i) => i.tipo === 'video' && !ehDeShorts(i.pasta) && i.segundos && !base.canalDrive.descricoes[i.id]?.momentos).slice(0, limite);

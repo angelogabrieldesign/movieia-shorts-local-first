@@ -156,7 +156,7 @@ async function conferirELevar({ base, sh, lista, trecho, dur, pasta, falas, conf
   if (!lista.length) return { motion: lista, falas };
   let stills;
   try {
-    aoAndar('desenhando o motion no Short para conferir');
+    aoAndar('desenhando o motion no vídeo curto para conferir');
     stills = await conferir({ base, sh, lista, trecho, dur, pasta });
   } catch (e) {
     return { motion: lista, falas, conferencia: { pulou: `não deu para desenhar os quadros: ${e.message}` } };

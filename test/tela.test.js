@@ -40,3 +40,14 @@ test('o CSS do estúdio e do seletor aponta para telas que existem', () => {
   for (const t of telas) assert.ok(html.includes(`id="${t}"`), `${t} não existe na página`);
   assert.match(css, /dialog:has\(\.tk-escolher\)\s*\{[^}]*width/, 'a janela de escolher o vídeo é larga o bastante para o botão');
 });
+
+test('o nome geral é "vídeo curto": Shorts só quando é do YouTube ou a pasta do Drive', () => {
+  // serve para Shorts, Reels e TikTok: dizer só Shorts esconde as outras duas redes
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const tela = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'app.js'), 'utf8');
+  const permitido = /Shorts, Reels e TikTok|2\. Shorts|pasta Shorts da raiz|› Shorts|pasta de Shorts|(Brasil|Mundo) · Shorts|títulos dos Shorts que só têm hashtag|formato === 'curto' \? 'Short'|<i class="curto"><\/i>Short/g;
+  const linhas = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).filter((l) => /\bShorts?\b/.test(l.replace(permitido, '')));
+  assert.deepStrictEqual(linhas(html), []);
+  assert.deepStrictEqual(linhas(tela), []);
+  assert.match(html, /data-tela="shorts"[^\n]*Vídeos curtos/);
+});

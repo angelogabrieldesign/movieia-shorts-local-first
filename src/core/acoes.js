@@ -22,8 +22,8 @@ const short = (base, id) => base.canal?.shorts?.[id] || null;
 
 const CATALOGO = {
   rodar_agente: {
-    risco: 'livre', onde: 'Pautas / Shorts',
-    desc: '{ agente, pautaId?, episodio? } — põe um agente da equipe para trabalhar: leitura, pauta, roteiro (pede pautaId), titulos (pede pautaId), busca, cortes (episodio "V3" = os 3 Shorts do episódio)',
+    risco: 'livre', onde: 'Pautas / Vídeos curtos',
+    desc: '{ agente, pautaId?, episodio? } — põe um agente da equipe para trabalhar: leitura, pauta, roteiro (pede pautaId), titulos (pede pautaId), busca, cortes (episodio "V3" = os 3 vídeos curtos do episódio)',
     validar: (a, base) => [
       !AGENTES.includes(a.agente) && `o agente "${a.agente}" não existe — use ${AGENTES.join(', ')}`,
       ['roteiro', 'titulos'].includes(a.agente) && !(base.canal?.pautas?.lista || []).some((p) => p.id === a.pautaId) && `o ${a.agente} precisa do pautaId de uma pauta que existe`,
@@ -32,7 +32,7 @@ const CATALOGO = {
     botao: (a) => ['canalRodar', { agente: a.agente, pautaId: a.pautaId || undefined, episodio: ep(a.episodio) || undefined }],
     rotulo: (a) => `Rodar o agente ${a.agente}${a.episodio ? ` no ${ep(a.episodio)}` : ''}`,
   },
-  atualizar_drive: { risco: 'livre', onde: 'Shorts', desc: '{} — relê o Drive (o que foi gravado e subido desde a última vez) e cataloga os vídeos novos. Leva alguns minutos', validar: () => [], botao: () => ['canalOlho', {}], rotulo: () => 'Atualizar e catalogar o Drive' },
+  atualizar_drive: { risco: 'livre', onde: 'Vídeos curtos', desc: '{} — relê o Drive (o que foi gravado e subido desde a última vez) e cataloga os vídeos novos. Leva alguns minutos', validar: () => [], botao: () => ['canalOlho', {}], rotulo: () => 'Atualizar e catalogar o Drive' },
   varrer_referencias: { risco: 'livre', onde: 'Referências', desc: '{} — refaz a varredura de referências dos nichos do canal no YouTube (gasta cota do dia; leva minutos)', validar: () => [], botao: () => ['radarAtualizar', {}], rotulo: () => 'Varrer as referências de novo' },
   definir_titulo: {
     risco: 'livre', onde: 'Episódios',
@@ -50,49 +50,49 @@ const CATALOGO = {
   },
   analisar_episodio: {
     risco: 'livre', onde: 'Episódios',
-    desc: '{ episodio } — analisa o vídeo editado do episódio que está em "1. Editado!" no Drive (ritmo, momentos para Short, dado à mostra). Leva vários minutos',
+    desc: '{ episodio } — analisa o vídeo editado do episódio que está em "1. Editado!" no Drive (ritmo, momentos para vídeo curto, dado à mostra). Leva vários minutos',
     validar: (a) => [!ep(a.episodio) && 'episódio é "V4", "V5"…'],
     botao: (a) => ['analisarEpisodio', { episodio: ep(a.episodio) }],
     rotulo: (a) => `Analisar o corte do ${ep(a.episodio)}`,
   },
   aprovar_texto_short: {
-    risco: 'livre', onde: 'Shorts',
-    desc: '{ shortId } — aprova o TEXTO de uma proposta de Short (ainda não gera o vídeo)',
-    validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado !== 'proposta' && 'esse Short não está mais como proposta'],
+    risco: 'livre', onde: 'Vídeos curtos',
+    desc: '{ shortId } — aprova o TEXTO de uma proposta de vídeo curto (ainda não gera o vídeo)',
+    validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado !== 'proposta' && 'esse vídeo curto não está mais como proposta'],
     botao: (a) => ['shortAprovar', { id: a.shortId }],
-    rotulo: (a, base) => `Aprovar o texto do Short "${short(base, a.shortId)?.gancho || a.shortId}"`,
+    rotulo: (a, base) => `Aprovar o texto do vídeo curto "${short(base, a.shortId)?.gancho || a.shortId}"`,
   },
   exportar_short: {
-    risco: 'livre', onde: 'Shorts',
-    desc: '{ shortId } — gera o vídeo de um Short com o texto já aprovado (confere dado pessoal; ~3 minutos)',
+    risco: 'livre', onde: 'Vídeos curtos',
+    desc: '{ shortId } — exporta um vídeo curto com o texto já aprovado (confere dado pessoal; ~3 minutos)',
     validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado === 'proposta' && 'aprove o texto antes de exportar (aprovar_texto_short)'],
     botao: (a) => ['shortGerar', { id: a.shortId }],
-    rotulo: (a, base) => `Exportar o Short "${short(base, a.shortId)?.gancho || a.shortId}"`,
+    rotulo: (a, base) => `Exportar o vídeo curto "${short(base, a.shortId)?.gancho || a.shortId}"`,
   },
   propor_motion: {
-    risco: 'agora', onde: 'Shorts',
-    desc: '{ shortId } — o agente Motion lê a fala e o vídeo do Short e escreve as animações ligadas ao que é dito (depois, exportar de novo)',
-    validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado === 'proposta' && 'aprove o texto do Short antes do motion'],
+    risco: 'agora', onde: 'Vídeos curtos',
+    desc: '{ shortId } — o agente Motion lê a fala e os quadros do vídeo curto e escreve as animações ligadas ao que é dito (depois, exportar de novo)',
+    validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado === 'proposta' && 'aprove o texto do vídeo curto antes do motion'],
     botao: (a) => ['shortMotion', { id: a.shortId }],
     rotulo: (a, base) => `Propor o motion de "${short(base, a.shortId)?.gancho || a.shortId}"`,
   },
 
   // ── daqui para baixo: sempre com a confirmação da pessoa ──
   aprovar_short: {
-    risco: 'confirmar', onde: 'Shorts',
-    desc: '{ shortId } — APROVA o Short pronto: envia o vídeo ao Drive (pasta do episódio / 2. Shorts), ensina o Cortes e deixa o texto do post ao lado',
-    validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado !== 'pronto' && 'só se aprova Short pronto (com vídeo exportado e conferido)'],
+    risco: 'confirmar', onde: 'Vídeos curtos',
+    desc: '{ shortId } — APROVA o vídeo curto pronto: envia o vídeo ao Drive (pasta do episódio / 2. Shorts), ensina o Cortes e deixa o texto do post ao lado',
+    validar: (a, base) => [!short(base, a.shortId) ? 'esse shortId não existe' : short(base, a.shortId).estado !== 'pronto' && 'só se aprova vídeo curto pronto (com vídeo exportado e conferido)'],
     botao: (a) => ['shortDrive', { id: a.shortId }],
     rotulo: (a, base) => `Aprovar e enviar ao Drive: "${short(base, a.shortId)?.gancho || a.shortId}"`,
   },
   reprovar_short: {
-    risco: 'confirmar', onde: 'Shorts',
-    desc: `{ shortId, motivos, texto?, refazer? } — reprova um Short (ele sai da lista e o Cortes aprende). refazer: true recria o mesmo Short já aprovado, para exportar de novo com a correção. motivos, da lista: ${shorts.MOTIVOS.join(' | ')}`,
+    risco: 'confirmar', onde: 'Vídeos curtos',
+    desc: `{ shortId, motivos, texto?, refazer? } — reprova um vídeo curto (ele sai da lista e o Cortes aprende). refazer: true recria o mesmo vídeo curto já aprovado, para exportar de novo com a correção. motivos, da lista: ${shorts.MOTIVOS.join(' | ')}`,
     validar: (a, base) => [!short(base, a.shortId) && 'esse shortId não existe', !(Array.isArray(a.motivos) && a.motivos.some((m) => shorts.MOTIVOS.includes(m))) && !String(a.texto || '').trim() && 'reprovar pede o motivo'],
     botao: (a) => ['shortReprovar', { id: a.shortId, motivos: a.motivos || [], texto: a.texto || '', refazer: !!a.refazer }],
     rotulo: (a, base) => `${a.refazer ? 'Reprovar e refazer' : 'Reprovar'} "${short(base, a.shortId)?.gancho || a.shortId}" (${[...(a.motivos || []), a.texto].filter(Boolean).join(', ')})`,
   },
-  limpar_propostas: { risco: 'confirmar', onde: 'Shorts', desc: '{} — apaga de uma vez as propostas de Short que não foram aceitas', validar: () => [], botao: () => ['shortsLimpar', {}], rotulo: (_a, base) => `Apagar as ${Object.values(base.canal?.shorts || {}).filter((s) => s.estado === 'proposta').length} propostas não aceitas` },
+  limpar_propostas: { risco: 'confirmar', onde: 'Vídeos curtos', desc: '{} — apaga de uma vez as propostas de vídeo curto que não foram aceitas', validar: () => [], botao: () => ['shortsLimpar', {}], rotulo: (_a, base) => `Apagar as ${Object.values(base.canal?.shorts || {}).filter((s) => s.estado === 'proposta').length} propostas não aceitas` },
 };
 
 const TIPOS = Object.keys(CATALOGO);

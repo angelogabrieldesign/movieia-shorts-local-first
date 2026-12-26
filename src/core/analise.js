@@ -129,7 +129,7 @@ function validar(j, { segundos, visual }) {
 async function analisar(base, episodio, fonte, { diretorioDados, bin = claude.acharClaude(), chamar = claude.chamarClaude, aoAndar = () => {}, fazer = passos, pastaTrabalho } = {}) {
   if (!/^V\d{1,3}$/.test(String(episodio))) throw new Error('diga o episódio assim: V3');
   if (!bin) throw new Error('não achei o Claude Code neste computador — a análise precisa dele');
-  if (!shorts.estadoProjeto(base).instalado) throw new Error('a análise usa o ffmpeg e o whisper do motor de vídeo, que ainda não está instalado (tela Shorts, ou short instalar-motor)');
+  if (!shorts.estadoProjeto(base).instalado) throw new Error('a análise usa o ffmpeg e o whisper do motor de vídeo, que ainda não está instalado (tela Vídeos curtos, ou short instalar-motor)');
   const trabalho = pastaTrabalho || path.join(shorts.projeto(base), 'analise', episodio);
   fs.mkdirSync(trabalho, { recursive: true });
   const wav = path.join(trabalho, 'audio.wav');

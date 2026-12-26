@@ -20,7 +20,7 @@ const VAZIO = Object.freeze({
   assunto: '', // do que o canal fala, numa linha
   arroba: '', // o @ do perfil
   site: '',
-  cor: '#ee2b37', // a cor da marca no Short
+  cor: '#ee2b37', // a cor da marca no vídeo curto
   corLegenda: '#ffffff', // a palavra falada na legenda (branca: sem destaque)
   logo: '', // nome do arquivo em <motor>/public/canal/
   hashtagSerie: '', // vai em todo vídeo

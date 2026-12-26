@@ -185,7 +185,7 @@ escrita('shortDesfazer', (base, { id }) => { shorts.desfazer(base, id); return t
 escrita('shortAprovar', (base, { id }) => shorts.aprovar(base, id));
 escrita('shortDescartar', (base, { id }) => shorts.descartar(base, id));
 async function exportarShort(id, { daFila = false } = {}) {
-  if (shortsGerando[id] && !daFila) throw new Error('esse Short já está sendo gerado');
+  if (shortsGerando[id] && !daFila) throw new Error('esse vídeo curto já está sendo gerado');
   shortsGerando[id] = 'começando';
   try {
     const usada = store.carregar();
@@ -260,13 +260,13 @@ escrita('shortRefazer', (base, { id }) => ({ refeito: shorts.refazer(base, id).i
 // e o que a conferência no vídeo achou: o que o agente corrigiu, ou por que não conferiu
 const resumoDoMotion = (r) => `Pronto: ${r.motion.length} peça(s) — ${r.motion.map((m) => `${m.tipo} ${m.de}–${m.ate} s`).join(', ')}.${r.conferencia?.notas?.length ? ` Conferi no vídeo e corrigi: ${r.conferencia.notas.join('; ')}.` : r.conferencia?.notas ? ' Conferi no vídeo: tudo no lugar.' : r.conferencia?.pulou ? ` (Não conferi no vídeo: ${r.conferencia.pulou}.)` : ''}`;
 ipcMain.handle('shortMotion', async (_e, { id, pedido = null }) => {
-  if (shortsGerando[id]) throw new Error('esse Short está ocupado — espere terminar');
+  if (shortsGerando[id]) throw new Error('esse vídeo curto está ocupado — espere terminar');
   shortsGerando[id] = 'Motion: começando';
   try {
     const r = await require('../core/motion').propor(store.carregar(), id, { diretorioDados: store.diretorioDados(), aoAndar: (e) => (shortsGerando[id] = `Motion: ${e}`), pedido });
     const base = store.carregar();
     shorts.comPasso(base, id, () => shorts.definirMotion(base, id, r.motion));
-    require('../core/estudio').anotarMotion(base, id, pedido || { texto: 'o motion do Short todo' }, resumoDoMotion(r));
+    require('../core/estudio').anotarMotion(base, id, pedido || { texto: 'o motion do vídeo curto todo' }, resumoDoMotion(r));
     store.salvar(base);
     delete falhasDaEquipe[`short:${id}`];
     return { pecas: r.motion.length };
@@ -295,7 +295,7 @@ async function enviarAoDrive(id) {
  * arquivo no Drive). Roda por trás; a etapa aparece no estúdio como a exportação.
  */
 ipcMain.handle('shortSalvarEnviar', async (_e, { id }) => {
-  if (shortsGerando[id]) throw new Error('esse Short está ocupado — espere terminar');
+  if (shortsGerando[id]) throw new Error('esse vídeo curto está ocupado — espere terminar');
   if (!podeEnviar(store.carregar())) throw new Error(porQueNaoEnvia(store.carregar()));
   shortsGerando[id] = 'Enviar: começando';
   const andar = (e) => (shortsGerando[id] = `Enviar: ${e}`);
@@ -389,7 +389,7 @@ escrita('shortInserirPalavra', (base, { id, depois, texto }) => {
 escrita('shortTirarMotion', (base, { id, i }) => shorts.comPasso(base, id, () => shorts.tirarMotion(base, id, i)).motion);
 // o whisper sem exportar leva de 1 a alguns minutos: a etapa aparece no estúdio como a exportação
 ipcMain.handle('shortLegendaFazer', async (_e, { id }) => {
-  if (shortsGerando[id]) throw new Error('esse Short está ocupado — espere terminar');
+  if (shortsGerando[id]) throw new Error('esse vídeo curto está ocupado — espere terminar');
   shortsGerando[id] = 'Legenda: começando';
   try {
     await shorts.fazerLegenda(store.carregar(), id, { diretorioDados: store.diretorioDados(), aoAndar: (e) => (shortsGerando[id] = `Legenda: ${e}`) });

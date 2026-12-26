@@ -231,7 +231,7 @@ async function medirSilencios(audio, { cli, dir, rodar }) {
  */
 async function remedirSilencios(base, ep, { diretorioDados, rodar = shorts.rodarNode, aoAndar = () => {} } = {}) {
   const { cli, dir, instalado } = shorts.estadoProjeto(base);
-  if (!instalado) throw new Error('a medição usa o ffmpeg do motor de vídeo, que ainda não está instalado (tela Shorts, ou short instalar-motor)');
+  if (!instalado) throw new Error('a medição usa o ffmpeg do motor de vídeo, que ainda não está instalado (tela Vídeos curtos, ou short instalar-motor)');
   let feitos = 0;
   for (const t of ordem(base, ep, { diretorioDados })) {
     const p = palavrasDoTake(diretorioDados, t.id);
@@ -252,7 +252,7 @@ async function transcreverTake(base, take, { diretorioDados, rodar = shorts.roda
   const ja = palavrasDoTake(diretorioDados, take.id);
   if (ja) return { ...ja, jaTinha: true };
   const { cli, dir, instalado } = shorts.estadoProjeto(base);
-  if (!instalado) throw new Error('o editor usa o ffmpeg e o whisper do motor de vídeo, que ainda não está instalado (tela Shorts, ou short instalar-motor)');
+  if (!instalado) throw new Error('o editor usa o ffmpeg e o whisper do motor de vídeo, que ainda não está instalado (tela Vídeos curtos, ou short instalar-motor)');
   const aac = await garantirAudio(take, { diretorioDados, aoAndar, ...audio });
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'movieia-longo-'));
   try {
@@ -720,7 +720,7 @@ async function leveDoTake(base, take, { diretorioDados, token, completo = requir
     if (completo) await rodarCompleto(completo, args);
     else {
       const { cli, dir, instalado } = shorts.estadoProjeto(base);
-      if (!instalado) throw new Error('o vídeo da timeline precisa de um ffmpeg (o completo, ou o do projeto dos Shorts)');
+      if (!instalado) throw new Error('o vídeo da timeline precisa de um ffmpeg (o completo, ou o do motor de vídeo)');
       await rodar([cli, 'ffmpeg', ...args], { cwd: dir, tempoLimite: 60 * 60 * 1000 });
     }
     fs.renameSync(tmp, arq);

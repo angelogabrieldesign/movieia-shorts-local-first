@@ -164,22 +164,22 @@ VALIDAR.busca = (j, e) => {
 
 VALIDAR.cortes = (j, e) => {
   if (!Array.isArray(j.shorts) || j.shorts.length < 1 || j.shorts.length > 3) return ['"shorts" precisa ter de 1 a 3 itens'];
-  if (e.quantos && j.shorts.length !== e.quantos) return [`foram pedidos ${e.quantos} Shorts — vieram ${j.shorts.length}`];
+  if (e.quantos && j.shorts.length !== e.quantos) return [`foram pedidos ${e.quantos} vídeos curtos — vieram ${j.shorts.length}`];
   const f = j.shorts.flatMap((p, i) => [...shorts.validarProposta(p, e.catalogo, i), ...shorts.falhasDeEstrutura(p, i)]);
   // vários Shorts do mesmo material: cada um abre de um jeito (senão são três vezes o mesmo vídeo)
   const tipos = j.shorts.map((p) => p.tipo_gancho);
-  if (new Set(tipos).size !== tipos.length) f.push(`os Shorts precisam de tipos de gancho DIFERENTES (vieram: ${tipos.join(', ')})`);
+  if (new Set(tipos).size !== tipos.length) f.push(`os vídeos curtos precisam de tipos de gancho DIFERENTES (vieram: ${tipos.join(', ')})`);
   // o trecho que a pessoa já reprovou não volta
   for (const [i, p] of j.shorts.entries()) {
     const take = e.catalogo.find((c) => c.id === p.take);
     const igual = (e.reprovadosCrus || []).find((r) => r.take === take?.nome && Math.abs(r.inicio - Number(p.inicio)) < 2 && Math.abs(r.fim - Number(p.fim)) < 2);
     // nem o trecho que já virou Short: numa segunda rodada o agente tende a repetir o mesmo
     const ja = (e.existentes || []).find((x) => x.takeId === p.take && Math.min(x.fim, Number(p.fim)) - Math.max(x.inicio, Number(p.inicio)) > 0.5 * Math.min(x.fim - x.inicio, Number(p.fim) - Number(p.inicio)));
-    if (ja) f.push(`short ${i + 1}: esse trecho já virou Short ("${ja.gancho}", ${ja.take} ${ja.inicio}–${ja.fim} s) — escolha outro momento`);
+    if (ja) f.push(`short ${i + 1}: esse trecho já virou vídeo curto ("${ja.gancho}", ${ja.take} ${ja.inicio}–${ja.fim} s) — escolha outro momento`);
     if (igual) f.push(`short ${i + 1}: a pessoa do canal JÁ REPROVOU esse mesmo trecho (${igual.take} ${igual.inicio}–${igual.fim} s: ${[...igual.motivos, igual.texto].filter(Boolean).join(' · ')}) — escolha outro momento`);
   }
   if (e.doEpisodio) {
-    if (j.shorts.length !== 3) f.push('são 3 Shorts do episódio');
+    if (j.shorts.length !== 3) f.push('são 3 vídeos curtos do episódio');
     j.shorts.forEach((p, i) => { if (p.take !== e.doEpisodio.take) f.push(`short ${i + 1}: o take é o vídeo editado do episódio ("${e.doEpisodio.take}")`); });
   }
   return f;
@@ -293,8 +293,8 @@ async function rodar(base, nome, { pautaId, pesquisa, episodio, pasta, quantos, 
   const e = entradaBase(base, opcoes);
   if (nome === 'cortes') {
     e.catalogo = shorts.catalogo(base);
-    if (!e.catalogo.length) throw new Error('o app ainda não leu a pasta do Drive: na tela Shorts, clique em "Ler o Drive" (ou rode o comando drive)');
-    if (!e.catalogo.some((c) => c.descricao)) throw new Error('a IA ainda não assistiu os vídeos: na tela Shorts, clique em "Assistir" (ou rode canal olho)');
+    if (!e.catalogo.length) throw new Error('o app ainda não leu a pasta do Drive: na tela Vídeos curtos, clique em "Ler o Drive" (ou rode o comando drive)');
+    if (!e.catalogo.some((c) => c.descricao)) throw new Error('a IA ainda não assistiu os vídeos: na tela Vídeos curtos, clique em "Assistir" (ou rode canal olho)');
     // "faça Shorts do material da viagem": só os takes BRUTOS daquela pasta. O editado tem o caminho
     // dele (canal cortes V5), e "2. Shorts" é o que já saiu daqui, não é material
     if (pasta) {
@@ -331,7 +331,7 @@ async function rodar(base, nome, { pautaId, pesquisa, episodio, pasta, quantos, 
     if (episodio) {
       const a = base.canal?.analises?.[episodio];
       if (!a) throw new Error(`o ${episodio} ainda não foi analisado — analisar ${episodio}`);
-      if (!a.fonte?.id || !e.catalogo.some((c) => c.id === a.fonte.id)) throw new Error('os Shorts do episódio saem do vídeo editado que está no Drive (1. Editado!) — indexe o Drive e analise de lá');
+      if (!a.fonte?.id || !e.catalogo.some((c) => c.id === a.fonte.id)) throw new Error('os vídeos curtos do episódio saem do vídeo editado que está no Drive (1. Editado!) — indexe o Drive e analise de lá');
       e.doEpisodio = { episodio, take: a.fonte.id, momentos: a.analise.momentos_shorts };
       // No editado, o Olho vê poucos quadros e marca blocos longos (5 quadros em 17 min dão blocos de
       // 200 s): a regra "o fim fecha um momento" recusaria todo corte. A linha do tempo que vale é a da
@@ -353,7 +353,7 @@ async function rodar(base, nome, { pautaId, pesquisa, episodio, pasta, quantos, 
       const p = acharPauta(base, pautaId);
       e.alvos = [{ id: pautaId, tipo: 'episodio', episodio: p.episodio, titulo_provisorio: p.titulo_provisorio, pergunta: p.pergunta }];
     } else e.alvos = shortsSemTitulo();
-    if (!e.alvos.length) return { ok: true, vazio: true, motivo: 'nenhum Short sem título para consertar' };
+    if (!e.alvos.length) return { ok: true, vazio: true, motivo: 'nenhum vídeo curto sem título para consertar' };
   }
   if (nome === 'roteiro' || nome === 'titulos') e.pauta = acharPauta(base, pautaId);
   const r = await trabalhar(nome, e, opcoes);

@@ -1,7 +1,7 @@
 {
   "name": "movieia-motor",
   "version": "1.1.0",
-  "description": "O motor de vídeo do MovieIA: corta, legenda e desenha o Short com o Remotion",
+  "description": "O motor de vídeo do MovieIA: corta, legenda e desenha o vídeo curto com o Remotion",
   "private": true,
   "scripts": {
     "studio": "remotion studio",
