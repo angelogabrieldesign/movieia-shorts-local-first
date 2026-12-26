@@ -304,7 +304,7 @@ async function abrirPlayer(id) {
     <h3>${esc(sh.gancho)} <span class="mini">${esc(sh.formato)}${sh.episodio ? ` · ${esc(sh.episodio)}` : ''}</span></h3>
     <div class="pl-corpo">
       <video id="pl-video" src="${videoDoShort(sh)}" controls playsinline></video>
-      <div class="pl-lado"><div class="pl-titulo">Legenda · palavra a palavra</div>${sh.legenda ? LEGENDA_HTML : '<span class="mini">Este vídeo é sem legenda.</span>'}</div>
+      <div class="pl-lado"><div class="pl-titulo">Legenda · palavra a palavra</div>${sh.legenda ? LEGENDA_HTML : '<span class="mini">Este vídeo curto está sem legenda.</span>'}</div>
     </div>
     <div class="linha-btn pl-rodape"><span class="mini">J volta · K pausa · L avança</span><span class="pl-espaco"></span>
       <button class="btn sutil pequeno" id="pl-mac">Abrir no player do computador</button><button class="btn sutil pequeno" id="pl-fechar">Fechar</button></div>
@@ -1192,7 +1192,7 @@ async function abrirEscolherTake() {
     <div class="tk-corpo">
       <div class="tk-lista" id="tk-lista">${Object.entries(grupos).map(([pasta, ts]) => `<section class="tk-grupo"><div class="tk-pasta">${esc(pasta.replace(/^[^/]*youtube[^/]*(\/ |$)/i, '') || 'raiz do canal')}</div><div class="tk-grade">${ts.map((t) => `<button class="tk-item${t.catalogado ? '' : ' sem'}" data-take="${esc(t.id)}" data-busca="${esc(`${t.nome} ${t.pasta} ${t.descricao || ''}`.toLowerCase())}" title="${esc(t.descricao || 'o Olho ainda não viu este vídeo')}">
         <span class="tk-capa"><img src="short://miniatura/${encodeURIComponent(t.id)}" alt="" loading="lazy" onerror="this.remove()"><span class="tk-dur">${dur(t.segundos)}</span>${t.editado ? '<span class="tk-tag">editado</span>' : ''}</span>
-        <b>${esc(t.nome)}</b><span class="mini">${t.catalogado ? `${t.momentos} momento(s)` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} já feito${t.shorts > 1 ? 's' : ''}` : ''}</span></button>`).join('')}</div></section>`).join('')}</div>
+        <b>${esc(t.nome)}</b><span class="mini">${t.catalogado ? `${t.momentos} momento(s)` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} ${t.shorts > 1 ? 'vídeos curtos já feitos' : 'vídeo curto já feito'}` : ''}</span></button>`).join('')}</div></section>`).join('')}</div>
       <aside class="tk-lado" id="tk-lado"><div class="mini">Escolha um vídeo à esquerda.</div></aside>
     </div>
     <div class="linha-btn pl-rodape"><span class="pl-espaco"></span><button class="btn sutil pequeno" id="tk-fechar">Fechar</button></div>
@@ -1210,7 +1210,7 @@ async function abrirEscolherTake() {
     $('#tk-lado').innerHTML = `<h4>${esc(t.nome)}</h4><div class="mini">${esc(t.pasta)} · ${dur(t.segundos)}${t.shorts ? ` · já rendeu ${t.shorts} vídeo${t.shorts > 1 ? 's curtos' : ' curto'}` : ''}</div>
       ${t.descricao ? `<p class="tk-desc">${esc(t.descricao)}</p>` : '<div class="frase atencao"><div>O Olho ainda não viu este vídeo: o Cortes precisa do catálogo dele. Na tela Vídeos curtos, clique em “Assistir” antes.</div></div>'}
       <label class="sh-campo">O que você quer dele? <span class="mini">(opcional)</span><textarea id="tk-pedido" rows="3" placeholder="Ex.: a parte em que a caixa é aberta"></textarea></label>
-      <div class="linha-btn"><select id="tk-quantos"><option value="">1 a 3</option><option value="1">1 vídeo</option><option value="2">2 vídeos</option><option value="3">3 vídeos</option></select><span class="pl-espaco"></span><button class="btn" id="tk-propor"${t.catalogado ? '' : ' disabled'}>Fazer vídeos curtos com este</button></div>`;
+      <div class="linha-btn"><select id="tk-quantos"><option value="">1 a 3</option><option value="1">1 vídeo curto</option><option value="2">2 vídeos curtos</option><option value="3">3 vídeos curtos</option></select><span class="pl-espaco"></span><button class="btn" id="tk-propor"${t.catalogado ? '' : ' disabled'}>Fazer vídeos curtos com este</button></div>`;
     $('#tk-propor')?.addEventListener('click', async () => {
       const pedido = $('#tk-pedido').value.trim();
       const quantos = Number($('#tk-quantos').value) || undefined;

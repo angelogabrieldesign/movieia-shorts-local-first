@@ -152,7 +152,7 @@ async function cmdShort(args) {
   }
   if (id === 'takes') {
     // os vídeos para escolher qual vira Short: cortes --take <id>
-    for (const t of shorts.takesParaEscolher(store.carregar())) console.log(`  ${t.id}  ${String(Math.round(t.segundos || 0)).padStart(5)} s  ${t.catalogado ? `${t.momentos} momentos` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} vídeo(s) curto(s)` : ''}  ${t.nome}  (${t.pasta})`);
+    for (const t of shorts.takesParaEscolher(store.carregar())) console.log(`  ${t.id}  ${String(Math.round(t.segundos || 0)).padStart(5)} s  ${t.catalogado ? `${t.momentos} momentos` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} ${t.shorts > 1 ? 'vídeos curtos' : 'vídeo curto'}` : ''}  ${t.nome}  (${t.pasta})`);
     return console.log('\n  propor deste vídeo: cortes --take <id> [--pedido "o que você quer dele"]\n');
   }
   if (id === 'limpar') {

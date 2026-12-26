@@ -50,4 +50,6 @@ test('o nome geral é "vídeo curto": Shorts só quando é do YouTube ou a pasta
   assert.deepStrictEqual(linhas(html), []);
   assert.deepStrictEqual(linhas(tela), []);
   assert.match(html, /data-tela="shorts"[^\n]*Vídeos curtos/);
+  assert.match(tela, /1 vídeo curto.*2 vídeos curtos.*3 vídeos curtos/);
+  assert.match(tela, /vídeos curtos já feitos/);
 });

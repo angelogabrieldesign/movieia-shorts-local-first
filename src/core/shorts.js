@@ -469,7 +469,7 @@ function definirMotion(base, id, motion) {
 /** Tira uma peça do motion (a `i`); as outras ficam como estão. */
 function tirarMotion(base, id, i) {
   const sh = buscar(base, id);
-  if (!(sh.motion || [])[Number(i)]) throw new Error(`a peça de motion ${i} não existe neste vídeo`);
+  if (!(sh.motion || [])[Number(i)]) throw new Error(`a peça de motion ${i} não existe neste vídeo curto`);
   return definirMotion(base, id, sh.motion.filter((_, k) => k !== Number(i)));
 }
 
@@ -514,7 +514,7 @@ const DUVIDA = 0.4;
 
 function legendaDoShort(base, id) {
   const sh = buscar(base, id);
-  if (!sh.legenda) throw new Error('este vídeo é sem legenda');
+  if (!sh.legenda) throw new Error('este vídeo curto está sem legenda');
   const arquivo = arquivoDoTrecho(projeto(base), sh).replace(/\.mp4$/, '.json');
   // corte mudado depois da exportação = trecho novo, sem legenda ainda. Não é erro: a tela oferece
   // fazer
