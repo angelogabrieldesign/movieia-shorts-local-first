@@ -225,6 +225,7 @@ ipcMain.handle('drivePastasEscolher', async (_e, { ids } = {}) => {
     await material.atualizar(base, { diretorioDados: store.diretorioDados() });
     // sobre a base fresca: a leitura leva alguns segundos, e a tela pode ter salvo outra coisa
     const fresca = store.carregar();
+    if (fresca.canalDrive?.pastaId !== base.canalDrive.pastaId) throw new Error('a pasta do Drive mudou; escolha as pastas novamente');
     fresca.canalDrive = { ...fresca.canalDrive, daVez: base.canalDrive.daVez, indice: base.canalDrive.indice };
     store.salvar(fresca);
     return fresca.canalDrive.daVez;
@@ -243,6 +244,7 @@ ipcMain.handle('canalOlho', async () => {
     // presa não deixaria nem a lista de arquivos atualizada
     const guardar = () => {
       const fresca = store.carregar();
+      if (fresca.canalDrive?.pastaId !== base.canalDrive.pastaId) throw new Error('a pasta do Drive mudou; escolha as pastas novamente');
       fresca.canalDrive = { ...fresca.canalDrive, indice: base.canalDrive.indice, descricoes: { ...(fresca.canalDrive?.descricoes || {}), ...base.canalDrive.descricoes } };
       store.salvar(fresca);
     };

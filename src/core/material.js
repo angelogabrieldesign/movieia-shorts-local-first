@@ -170,14 +170,14 @@ async function navegar(base, { id, diretorioDados, buscar, token } = {}) {
   const raiz = base.canalDrive?.pastaId;
   if (!raiz) throw new Error('falta a pasta da marca no Drive (Configurar)');
   const aqui = id || raiz;
-  if (aqui !== raiz && !vistas.has(aqui)) throw new Error('abra a pasta a partir do começo');
-  const caminho = aqui === raiz ? [] : vistas.get(aqui);
+  if (aqui !== raiz && vistas.get(aqui)?.raiz !== raiz) throw new Error('abra a pasta a partir do começo');
+  const caminho = aqui === raiz ? [] : vistas.get(aqui).caminho;
   const lista = await cliente({ diretorioDados, ...(buscar ? { buscar } : {}), ...(token ? { token } : {}) }).pastas(aqui, { fora: base.canalDrive.fora || FORA_PADRAO });
   // o que já saiu do app não é material: contado aqui, a pasta nunca chegaria a "todos assistidos"
   const videos = (base.canalDrive.indice?.itens || []).filter((i) => i.tipo === 'video' && !ehDeShorts(i.pasta));
   return lista.map((p) => {
     const c = [...caminho, p.nome];
-    vistas.set(p.id, c);
+    vistas.set(p.id, { raiz, caminho: c });
     const dela = videos.filter((v) => dentroDe(v.pasta, c.join(' / ')));
     return { ...p, caminho: c.join(' / '), videos: dela.length, assistidos: dela.filter((v) => base.canalDrive.descricoes?.[v.id]?.momentos).length };
   });
@@ -185,9 +185,11 @@ async function navegar(base, { id, diretorioDados, buscar, token } = {}) {
 
 /** Guarda as escolhidas. Pasta dentro de outra escolhida já está coberta por ela. */
 function escolherPastas(base, ids) {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw new Error('escolha as pastas novamente');
   const antes = new Map(daVez(base).map((p) => [p.id, p.caminho]));
-  const novas = [...new Set(ids || [])].map((id) => {
-    const caminho = vistas.get(id)?.join(' / ') || antes.get(id);
+  const novas = [...new Set(ids)].map((id) => {
+    const vista = vistas.get(id);
+    const caminho = (vista?.raiz === base.canalDrive?.pastaId && vista.caminho.join(' / ')) || antes.get(id);
     if (!caminho) throw new Error('não reconheci uma das pastas — escolha de novo');
     return { id, caminho };
   });

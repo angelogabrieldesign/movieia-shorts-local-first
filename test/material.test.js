@@ -214,3 +214,13 @@ test('trocar a pasta da marca esquece as pastas da vez da marca anterior', () =>
   material.definirPasta(base, 'raiznova12345678901234');
   assert.deepEqual(base.canalDrive.daVez, []);
 });
+
+test('pastas vistas em outra raiz não podem ser abertas ou escolhidas', async () => {
+  const { opcoes } = driveFalso();
+  const antiga = { canalDrive: { pastaId: 'raizvez' } };
+  await material.navegar(antiga, opcoes);
+  const nova = { canalDrive: { pastaId: 'outraraiz' } };
+  await assert.rejects(material.navegar(nova, { id: 'yt', ...opcoes }), /a partir do começo/);
+  assert.throws(() => material.escolherPastas(nova, ['yt']), /não reconheci/);
+  assert.throws(() => material.escolherPastas(nova, 'yt'), /pastas/);
+});
