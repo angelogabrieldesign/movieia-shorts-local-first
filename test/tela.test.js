@@ -696,3 +696,43 @@ test('a gravação aparece pela pasta do episódio, tenha a pasta-mãe o nome qu
   const tirar = new RegExp(/pasta\.replace\(\/(.*?)\/i, ''\)/.exec(app)[1], 'i');
   assert.deepStrictEqual(['Youtube / 3. Broa', '4. YouTube / 3. Broa', 'Meu YouTube', 'Extras / 1. Forno'].map((p) => p.replace(tirar, '')), ['3. Broa', '3. Broa', '', 'Extras / 1. Forno']);
 });
+
+test('trocar a raiz do Drive no meio de uma leitura não grava a leitura antiga', async () => {
+  const fonte = ler('shorts-ipc.js');
+  for (const canal of ['drivePastasEscolher', 'canalOlho']) {
+    const corpo = new RegExp(`ipcMain\\.handle\\('${canal}', (async [\\s\\S]*?\\n\\})\\);`).exec(fonte)[1];
+    const rodar = async (trocar) => {
+      let raiz = 'a';
+      const salvas = [];
+      const store = { carregar: () => ({ canalDrive: { pastaId: raiz } }), salvar: (b) => salvas.push(b), diretorioDados: () => '' };
+      const material = { daVez: () => [{}], escolherPastas: () => {}, olhar: async () => ({ novas: 0 }), atualizar: async () => { if (trocar) raiz = 'b'; } };
+      const fn = new Function('store', 'material', `let olhoRodando = null; return ${corpo};`)(store, material);
+      let falha = null;
+      try { await fn(null, { ids: ['x'] }); } catch (e) { falha = e.message; }
+      return { falha, salvas: salvas.length };
+    };
+    const trocou = await rodar(true);
+    assert.match(trocou.falha, /a pasta do Drive mudou/, canal);
+    assert.equal(trocou.salvas, 0, canal);
+    const normal = await rodar(false);
+    assert.equal(normal.falha, null, canal);
+    assert.ok(normal.salvas > 0, canal);
+  }
+});
+
+test('trocar a pasta do canal volta a escolha de pastas ao começo, e a raiz sem pastas diz o que fazer', () => {
+  const trocas = app.split('\n').map((l, i, t) => (l.includes('api.drivePasta({') ? l + t[i + 1] : '')).filter(Boolean);
+  assert.equal(trocas.length, 2);
+  for (const t of trocas) assert.match(t, /estado\.pastasTrilha = \[\]/);
+  assert.match(app, /trilha\.length \? 'Não há pastas aqui dentro\.' : 'O app lê vídeos dentro de pastas\./);
+});
+
+test('aviso do canal considera os valores enviados mesmo se a tela mudar durante a gravação', async () => {
+  const linha = app.split('\n').find((l) => l.includes("if (o === 'canal') { const campos"));
+  let campos = { 'cf-canal': { value: 'Canal' }, 'cf-criador': { value: '' }, 'cf-assunto': { value: 'Vídeos' } };
+  let aviso;
+  const api = { perfilDefinir: async () => { campos = {}; return true; } };
+  const executar = new Function('api', '$', 'tentar', 'depois', 'erro', `return async () => { const o = 'canal'; ${linha} };`);
+  await executar(api, (seletor) => campos[seletor.slice(1)], (fn) => fn(), () => {}, (texto) => { aviso = texto; })();
+  assert.equal(aviso, 'Guardado. Falta: quem grava.');
+});

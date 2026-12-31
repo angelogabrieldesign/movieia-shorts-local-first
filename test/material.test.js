@@ -208,11 +208,14 @@ test('pastas da vez: o que já saiu do app não conta como vídeo por assistir',
 });
 
 test('trocar a pasta da marca esquece as pastas da vez da marca anterior', () => {
-  const base = { canalDrive: { pastaId: 'raizantiga1234567890', daVez: [{ id: 'a', caminho: 'A' }] } };
+  const base = { canalDrive: { pastaId: 'raizantiga1234567890', daVez: [{ id: 'a', caminho: 'A' }], indice: { itens: [{ id: 'v' }] }, descricoes: { v: {} } } };
   material.definirPasta(base, 'raizantiga1234567890');
   assert.equal(base.canalDrive.daVez.length, 1);
+  assert.equal(base.canalDrive.indice.itens.length, 1);
   material.definirPasta(base, 'raiznova12345678901234');
   assert.deepEqual(base.canalDrive.daVez, []);
+  assert.equal(base.canalDrive.indice, undefined, 'os vídeos da raiz antiga não ficam na tela');
+  assert.ok(base.canalDrive.descricoes.v, 'o que a IA já assistiu fica: vai por id');
 });
 
 test('pastas vistas em outra raiz não podem ser abertas ou escolhidas', async () => {
@@ -223,4 +226,22 @@ test('pastas vistas em outra raiz não podem ser abertas ou escolhidas', async (
   await assert.rejects(material.navegar(nova, { id: 'yt', ...opcoes }), /a partir do começo/);
   assert.throws(() => material.escolherPastas(nova, ['yt']), /não reconheci/);
   assert.throws(() => material.escolherPastas(nova, 'yt'), /pastas/);
+});
+
+test('uma pasta compartilhada entre raízes mantém o caminho de cada raiz', async () => {
+  const pastas = {
+    raizA: [{ id: 'raizB', name: 'B' }],
+    raizB: [{ id: 'comum', name: 'Comum' }],
+    comum: [{ id: 'filha', name: 'Filha' }],
+  };
+  const buscar = async (url) => json({ files: pastas[/'(\w+)' in parents/.exec(decodeURIComponent(url.replace(/\+/g, ' ')))[1]] || [] });
+  const opcoes = { buscar, token: async () => 'tk' };
+  const a = { canalDrive: { pastaId: 'raizA' } };
+  const b = { canalDrive: { pastaId: 'raizB' } };
+  await material.navegar(a, opcoes);
+  await material.navegar(a, { ...opcoes, id: 'raizB' });
+  await material.navegar(b, opcoes);
+  assert.equal((await material.navegar(a, { ...opcoes, id: 'comum' }))[0].caminho, 'B / Comum / Filha');
+  assert.equal(material.escolherPastas(a, ['comum'])[0].caminho, 'B / Comum');
+  assert.equal(material.escolherPastas(b, ['comum'])[0].caminho, 'Comum');
 });

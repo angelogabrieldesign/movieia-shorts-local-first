@@ -54,9 +54,11 @@ function idDaPasta(link) {
 function definirPasta(base, link) {
   const pastaId = idDaPasta(link);
   // Uma seleção vale só dentro da raiz em que foi feita. Ao trocar a raiz, mantê-la faria o
-  // próximo índice ler uma pasta da configuração anterior.
+  // próximo índice ler uma pasta da configuração anterior. O índice sai junto: a leitura por pasta
+  // conserva o que está fora das escolhidas, e os vídeos da raiz antiga nunca mais sairiam da tela.
   const daOutraRaiz = base.canalDrive?.pastaId && base.canalDrive.pastaId !== pastaId;
   base.canalDrive = { ...(base.canalDrive || {}), pastaId, link: String(link).trim(), ...(daOutraRaiz ? { daVez: [] } : {}) };
+  if (daOutraRaiz) delete base.canalDrive.indice;
   return base.canalDrive;
 }
 
@@ -169,15 +171,17 @@ const vistas = new Map();
 async function navegar(base, { id, diretorioDados, buscar, token } = {}) {
   const raiz = base.canalDrive?.pastaId;
   if (!raiz) throw new Error('falta a pasta da marca no Drive (Configurar)');
+  if (!vistas.has(raiz)) vistas.set(raiz, new Map());
+  const pastasVistas = vistas.get(raiz);
   const aqui = id || raiz;
-  if (aqui !== raiz && vistas.get(aqui)?.raiz !== raiz) throw new Error('abra a pasta a partir do começo');
-  const caminho = aqui === raiz ? [] : vistas.get(aqui).caminho;
+  if (aqui !== raiz && !pastasVistas.has(aqui)) throw new Error('abra a pasta a partir do começo');
+  const caminho = aqui === raiz ? [] : pastasVistas.get(aqui);
   const lista = await cliente({ diretorioDados, ...(buscar ? { buscar } : {}), ...(token ? { token } : {}) }).pastas(aqui, { fora: base.canalDrive.fora || FORA_PADRAO });
   // o que já saiu do app não é material: contado aqui, a pasta nunca chegaria a "todos assistidos"
   const videos = (base.canalDrive.indice?.itens || []).filter((i) => i.tipo === 'video' && !ehDeShorts(i.pasta));
   return lista.map((p) => {
     const c = [...caminho, p.nome];
-    vistas.set(p.id, { raiz, caminho: c });
+    pastasVistas.set(p.id, c);
     const dela = videos.filter((v) => dentroDe(v.pasta, c.join(' / ')));
     return { ...p, caminho: c.join(' / '), videos: dela.length, assistidos: dela.filter((v) => base.canalDrive.descricoes?.[v.id]?.momentos).length };
   });
@@ -188,8 +192,7 @@ function escolherPastas(base, ids) {
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw new Error('escolha as pastas novamente');
   const antes = new Map(daVez(base).map((p) => [p.id, p.caminho]));
   const novas = [...new Set(ids)].map((id) => {
-    const vista = vistas.get(id);
-    const caminho = (vista?.raiz === base.canalDrive?.pastaId && vista.caminho.join(' / ')) || antes.get(id);
+    const caminho = vistas.get(base.canalDrive?.pastaId)?.get(id)?.join(' / ') || antes.get(id);
     if (!caminho) throw new Error('não reconheci uma das pastas — escolha de novo');
     return { id, caminho };
   });

@@ -1393,7 +1393,7 @@ async function abrirPastas() {
     $('#ps-lista').innerHTML = pastas.length ? `<ul class="ps-pastas">${pastas.map((p, i) => {
       const dentro = coberta(p.caminho);
       return `<li class="${marcadas.has(p.id) || dentro ? 'on' : ''}"><label><input type="checkbox" data-ps="${i}"${marcadas.has(p.id) || dentro ? ' checked' : ''}${dentro || ocupado ? ' disabled' : ''}><span><b>${esc(p.nome)}</b><small>${dentro ? 'já vai junto com a pasta de cima' : p.videos ? `${p.videos} vídeo${p.videos > 1 ? 's' : ''} · ${p.assistidos === p.videos ? 'todos assistidos' : `${p.assistidos} assistido${p.assistidos === 1 ? '' : 's'}`}` : 'sem vídeo na última leitura'}</small></span></label><button type="button" class="btn sutil pequeno" data-ps-abrir="${i}" aria-label="Abrir ${esc(p.nome)}">Abrir ›</button></li>`;
-    }).join('')}</ul>` : '<p class="ms-nada">Não há pastas aqui dentro.</p>';
+    }).join('')}</ul>` : `<p class="ms-nada">${trilha.length ? 'Não há pastas aqui dentro.' : 'O app lê vídeos dentro de pastas. Crie uma no Drive e ponha as gravações nela.'}</p>`;
     $$('[data-ps]').forEach((c) => c.addEventListener('change', () => {
       const p = pastas[Number(c.dataset.ps)];
       if (c.checked) {
@@ -2402,6 +2402,7 @@ async function mostrarAjustes({ relogio = false } = {}) {
   $('#aj-google-novo')?.addEventListener('click', conectarGoogle);
   $('#aj-pasta-ok').addEventListener('click', async () => {
     if (!(await tentar(() => api.drivePasta({ link: $('#aj-pasta').value })))) return;
+    estado.pastasTrilha = [];
     limparCampos('aj-pasta'); // o redesenho põe o link que ficou guardado
     erro('Pasta do canal guardada.');
     mostrarAjustes();
@@ -2779,10 +2780,10 @@ async function mostrarConfigurar({ relogio = false } = {}) {
     const o = b.dataset.cf;
     if (o === 'hoje') return ir('hoje');
     if (o === 'escolher') return irParaPastas();
-    if (o === 'canal') { if (await tentar(() => api.perfilDefinir({ campos: { canal: $('#cf-canal').value, criador: $('#cf-criador').value, assunto: $('#cf-assunto').value } }))) depois('cf-canal', 'cf-criador', 'cf-assunto'); return; }
+    if (o === 'canal') { const campos = { canal: $('#cf-canal').value, criador: $('#cf-criador').value, assunto: $('#cf-assunto').value }; if (await tentar(() => api.perfilDefinir({ campos }))) { const falta = [['canal', 'o nome do canal'], ['criador', 'quem grava'], ['assunto', 'do que o canal fala']].filter(([id]) => !campos[id].trim()).map(([, n]) => n); depois('cf-canal', 'cf-criador', 'cf-assunto'); if (falta.length) erro(`Guardado. Falta: ${falta.join(', ')}.`); } return; }
     if (o === 'pular') { if (await tentar(() => api.configurarPularYoutube())) depois(); return; }
     if (o === 'yt') { if (await tentar(() => api.youtubeChave({ chave: $('#cf-yt').value }))) depois('cf-yt'); return; }
-    if (o === 'pasta') { if (await tentar(() => api.drivePasta({ link: $('#cf-pasta').value }))) depois('cf-pasta'); return; }
+    if (o === 'pasta') { if (await tentar(() => api.drivePasta({ link: $('#cf-pasta').value }))) { estado.pastasTrilha = []; depois('cf-pasta'); } return; }
     if (o === 'cliente' && !(await tentar(() => api.googleCliente({ clientId: $('#cf-id').value, clientSecret: $('#cf-segredo').value })))) return;
     // conectou: vai ao passo seguinte. Se não, fica neste, para tentar de novo
     if (await conectarGoogle()) depois();
@@ -2940,7 +2941,7 @@ async function mostrarLongo({ relogio = false } = {}) {
         <label class="lg-ajuste"><span>Pausa a partir de <b id="lg-pausa-v">${virgula(d.opcoes.pausa)} s</b></span><input type="range" id="lg-pausa" min="0.3" max="2" step="0.1" value="${d.opcoes.pausa}"></label>
         <label class="lg-ajuste"><span>Respiro que fica <b id="lg-respiro-v">${virgula(d.opcoes.respiro)} s</b></span><input type="range" id="lg-respiro" min="0" max="0.5" step="0.05" value="${d.opcoes.respiro}"></label>
         <h2>Como usar</h2>
-        <p class="lg-fraco">${d.linha ? 'Escolha palavras com o mouse e aperte Delete para tirar do vídeo; clique no que saiu (apagado) para devolver.' : 'Riscado sai; clique para desfazer. Pontilhado foi desfeito (ou é sugestão): clique para cortar. Escolha palavras com o mouse e aperte Delete para tirar do vídeo.'} Clique numa palavra para tocar dali. Na timeline: arraste as bordas, arraste o bloco para mudar de lugar, B corta no ponto, Delete apaga, ⌘Z desfaz. Espaço toca e pausa.</p>
+        <p class="lg-fraco">${d.linha ? 'Escolha palavras com o mouse e aperte Delete para tirar do vídeo; clique no que saiu (apagado) para devolver.' : 'Riscado sai; clique para desfazer. Pontilhado foi desfeito (ou é sugestão): clique para cortar. Escolha palavras com o mouse e aperte Delete para tirar do vídeo.'} Clique numa palavra para tocar dali. Na timeline: arraste as bordas, arraste o bloco para mudar de lugar, B corta no ponto, Delete apaga, ${MAC ? '⌘Z' : 'Ctrl+Z'} desfaz. Espaço toca e pausa.</p>
         <p class="lg-fraco">Pelo teclado: setas andam entre as palavras e entre os blocos; com Shift, escolhem palavras ou aparam o fim do bloco (Shift+Alt, o começo); Alt e seta mudam o bloco de lugar.</p>
       </aside>
       <section class="lg-falas" id="lg-texto" aria-label="O que foi dito">
