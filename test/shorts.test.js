@@ -365,7 +365,7 @@ test('depois do render, o texto que o app escreveu não é censurado; o resto do
   // a marca do canal: no canto até os 3 s finais, no meio depois; sem marca no perfil, nada muda
   const canto = { x: 70, y: 3, w: 25, h: 3 };
   const meioDoQuadro = { x: 30, y: 47, w: 40, h: 6 };
-  const m = { dur: 20, marca: { nome: 'Oficina', arroba: '@oficina' } };
+  const m = { dur: 20, marca: { nome: 'Oficina', arroba: 'nome do canal' } };
   assert.equal(shorts.sobreTextoDoApp(canto, 5, { textos: [] }, m), true);
   assert.equal(shorts.sobreTextoDoApp({ ...canto, x: 5 }, 5, { textos: [] }, m), false, 'do outro lado do topo é dado');
   assert.equal(shorts.sobreTextoDoApp(meioDoQuadro, 5, { textos: [] }, m), false);
