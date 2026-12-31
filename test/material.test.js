@@ -145,3 +145,72 @@ test('o Olho: vídeo de que não sai quadro é anotado e não segura os outros; 
   assert.deepEqual(Object.keys(base.canalDrive.descricoes).sort(), ['a', 'b', 'c']);
   assert.deepEqual(gravacoes, [2, 3], 'gravou depois de cada lote, não só no fim');
 });
+
+// ── as pastas da vez ──
+
+const DIR = 'application/vnd.google-apps.folder';
+const video = (id, name) => ({ id, name, mimeType: 'video/mp4', videoMediaMetadata: { durationMillis: '30000' } });
+function driveFalso() {
+  const arvore = {
+    raizvez: [{ id: 'yt', name: '4. YouTube', mimeType: DIR }, { id: 'nf', name: 'Nota Fiscal', mimeType: DIR }, video('solto', 'solto.mp4')],
+    yt: [{ id: 'gr', name: '13. Fornada', mimeType: DIR }, { id: 'gr2', name: '13. Fornada 2', mimeType: DIR }, { id: 'pr', name: '5. Quintal', mimeType: DIR }],
+    gr: [video('g1', 'g1.mp4'), { id: 'grd', name: 'drone', mimeType: DIR }], grd: [video('g2', 'g2.mp4')], gr2: [video('x1', 'x1.mp4')], pr: [video('p1', 'p1.mp4')], nf: [video('segredo', 'nota.mp4')],
+  };
+  const lidas = [];
+  const buscar = async (url) => {
+    const q = decodeURIComponent(url.replace(/\+/g, ' '));
+    const id = /'(\w+)' in parents/.exec(q)[1];
+    lidas.push(id);
+    return json({ files: (arvore[id] || []).filter((f) => !/mimeType = /.test(q) || f.mimeType === DIR) });
+  };
+  return { arvore, lidas, opcoes: { buscar, token: async () => 'tk' } };
+}
+
+test('pastas da vez: navegar mostra um nível, sem as pastas protegidas; só vale id que o Drive mostrou', async () => {
+  const { lidas, opcoes } = driveFalso();
+  const base = { canalDrive: { pastaId: 'raizvez' } };
+  await assert.rejects(material.navegar(base, { id: 'nuncavisto', ...opcoes }), /a partir do começo/);
+  assert.deepEqual((await material.navegar(base, opcoes)).map((p) => p.nome), ['4. YouTube']);
+  assert.deepEqual(lidas, ['raizvez'], 'um nível, uma pergunta');
+  assert.throws(() => material.escolherPastas(base, ['nf']), /não reconheci/);
+  assert.throws(() => material.escolherPastas(base, []), /pelo menos uma/);
+  await material.navegar(base, { id: 'yt', ...opcoes });
+  assert.deepEqual(material.escolherPastas(base, ['yt', 'gr']).map((p) => p.id), ['yt'], 'a de cima cobre a de dentro');
+  assert.deepEqual(material.escolherPastas(base, ['gr', 'gr2']).map((p) => p.id), ['gr', 'gr2'], 'nome parecido não é estar dentro');
+});
+
+test('pastas da vez: atualizar lê só as escolhidas e não mexe no resto do índice', async () => {
+  const { arvore, lidas, opcoes } = driveFalso();
+  const base = { canalDrive: { pastaId: 'raizvez' } };
+  await material.atualizar(base, opcoes);
+  assert.equal(base.canalDrive.indice.itens.length, 5);
+  await material.navegar(base, opcoes); await material.navegar(base, { id: 'yt', ...opcoes });
+  material.escolherPastas(base, ['gr']);
+  arvore.gr = [video('g3', 'novo.mp4'), video('p1', 'p1.mp4')]; // o g1 saiu, o p1 veio do quintal
+  lidas.length = 0;
+  await material.atualizar(base, opcoes);
+  assert.deepEqual(lidas, ['gr'], 'não leu o Drive inteiro');
+  const itens = base.canalDrive.indice.itens;
+  assert.deepEqual(itens.map((i) => i.id).sort(), ['g3', 'p1', 'solto', 'x1']);
+  assert.equal(itens.find((i) => i.id === 'g3').pasta, '4. YouTube / 13. Fornada', 'o caminho continua inteiro');
+  assert.deepEqual(itens.filter((i) => material.naVez(base, i)).map((i) => i.id).sort(), ['g3', 'p1']);
+  lidas.length = 0;
+  await material.atualizar(base, { ...opcoes, tudo: true });
+  assert.ok(lidas.includes('raizvez') && lidas.includes('pr'));
+});
+
+test('pastas da vez: o que já saiu do app não conta como vídeo por assistir', async () => {
+  const { opcoes } = driveFalso();
+  const v = (id, pasta) => ({ id, nome: id, tipo: 'video', segundos: 30, pasta });
+  const base = { canalDrive: { pastaId: 'raizvez', indice: { itens: [v('a', '4. YouTube / 5. Quintal'), v('b', '4. YouTube / 5. Quintal / 2. Shorts')] }, descricoes: { a: { momentos: [] } } } };
+  const [yt] = await material.navegar(base, opcoes);
+  assert.deepEqual([yt.videos, yt.assistidos], [1, 1]);
+});
+
+test('trocar a pasta da marca esquece as pastas da vez da marca anterior', () => {
+  const base = { canalDrive: { pastaId: 'raizantiga1234567890', daVez: [{ id: 'a', caminho: 'A' }] } };
+  material.definirPasta(base, 'raizantiga1234567890');
+  assert.equal(base.canalDrive.daVez.length, 1);
+  material.definirPasta(base, 'raiznova12345678901234');
+  assert.deepEqual(base.canalDrive.daVez, []);
+});

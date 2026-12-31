@@ -164,7 +164,7 @@ VALIDAR.busca = (j, e) => {
 
 VALIDAR.cortes = (j, e) => {
   if (!Array.isArray(j.shorts) || j.shorts.length < 1 || j.shorts.length > 3) return ['"shorts" precisa ter de 1 a 3 itens'];
-  if (e.quantos && j.shorts.length !== e.quantos) return [`foram pedidos ${e.quantos} vídeo(s) curto(s) — vieram ${j.shorts.length}`];
+  if (e.quantos && j.shorts.length !== e.quantos) return [`pedido: ${e.quantos} vídeo${e.quantos > 1 ? 's curtos' : ' curto'} — vieram ${j.shorts.length}`];
   const f = j.shorts.flatMap((p, i) => [...shorts.validarProposta(p, e.catalogo, i), ...shorts.falhasDeEstrutura(p, i)]);
   // vários Shorts do mesmo material: cada um abre de um jeito (senão são três vezes o mesmo vídeo)
   const tipos = j.shorts.map((p) => p.tipo_gancho);
@@ -207,7 +207,7 @@ const PRONTO_PARA_PUBLICAR = 'O app exporta cada Short logo em seguida, sem ning
 function montarPrompt(nome, e, { falhas = [] } = {}) {
   const tarefa = nome === 'cortes' && e.take
     ? `Proponha ${e.quantos ? `exatamente ${e.quantos}` : 'de 1 a 3'} Short(s) SÓ do vídeo "${e.take}", que a pessoa do canal escolheu.${e.pedido ? ` O que ela quer deste vídeo: "${e.pedido}". Isso manda mais que a sua preferência: siga o pedido e use os momentos do catálogo para achar o trecho.` : ''} ${PRONTO_PARA_PUBLICAR}`
-    : nome === 'cortes' && e.quantos ? `Proponha exatamente ${e.quantos} Short(s) a partir do material abaixo${e.pasta ? ` (só o material da pasta "${e.pasta}")` : ''}.${e.pedido ? ` O que a pessoa do canal quer deste material: "${e.pedido}". Isso manda mais que a sua preferência: siga o pedido e use os momentos do catálogo para achar cada trecho.` : ''} ${PRONTO_PARA_PUBLICAR}` : TAREFA[nome];
+    : nome === 'cortes' && (e.quantos || e.pasta) ? `Proponha ${e.quantos ? `exatamente ${e.quantos} Short(s)` : 'de 1 a 3 Shorts'} a partir do material abaixo${e.pasta ? ` (só o material da pasta "${e.pasta}")` : ''}.${e.pedido ? ` O que a pessoa do canal quer deste material: "${e.pedido}". Isso manda mais que a sua preferência: siga o pedido e use os momentos do catálogo para achar cada trecho.` : ''} ${PRONTO_PARA_PUBLICAR}` : TAREFA[nome];
   const partes = [
     `# Tarefa\n\n${tarefa}`,
     `# Os fatos (em ${e.fatos.hoje} — a ÚNICA fonte de números)\n\n\`\`\`json\n${JSON.stringify(e.fatos, null, 2)}\n\`\`\``,
@@ -288,12 +288,12 @@ function acharPauta(base, id) {
  * Roda um agente a partir da base, SEM gravar nela: a chamada leva minutos, e quem chama grava
  * o resultado (`guardar`) na base fresca. Senão desfaria o que a tela salvou nesse meio-tempo.
  */
-async function rodar(base, nome, { pautaId, pesquisa, episodio, pasta, quantos, take, pedido, ...opcoes } = {}) {
+async function rodar(base, nome, { pautaId, pesquisa, episodio, pasta, daVez, quantos, take, pedido, ...opcoes } = {}) {
   if (!AGENTES.includes(nome)) throw new Error(`agente "${nome}" não existe aqui — são: ${AGENTES.join(', ')}`);
   const e = entradaBase(base, opcoes);
   if (nome === 'cortes') {
     e.catalogo = shorts.catalogo(base);
-    if (!e.catalogo.length) throw new Error('o app ainda não leu a pasta do Drive: na tela Vídeos curtos, clique em "Ler o Drive" (ou rode o comando drive)');
+    if (!e.catalogo.length) throw new Error('o app ainda não leu a pasta do Drive: na tela Vídeos curtos, clique em "Escolher as pastas" (ou rode o comando drive)');
     if (!e.catalogo.some((c) => c.descricao)) throw new Error('a IA ainda não assistiu os vídeos: na tela Vídeos curtos, clique em "Assistir" (ou rode canal olho)');
     // "faça Shorts do material da viagem": só os takes BRUTOS daquela pasta. O editado tem o caminho
     // dele (canal cortes V5), e "2. Shorts" é o que já saiu daqui, não é material
@@ -303,6 +303,18 @@ async function rodar(base, nome, { pautaId, pesquisa, episodio, pasta, quantos, 
       if (!e.catalogo.length) throw new Error(`nenhum vídeo do material numa pasta com "${pasta}"`);
       e.pasta = pasta;
       // o que a pessoa quer daquele material, nas palavras dela
+      if (String(pedido || '').trim()) e.pedido = String(pedido).trim();
+    }
+    // as pastas da vez: a IA corta só do que a pessoa escolheu, nunca do Drive inteiro. O que já saiu do
+    // app não é material (o catálogo já o tira), e o editado só entra se a própria pasta dele foi marcada
+    if (daVez && !take) {
+      const material = require('./material');
+      const escolhidas = material.daVez(base);
+      if (!escolhidas.length) throw new Error('escolha antes as pastas do Drive que você quer editar');
+      const editadoMarcado = escolhidas.some((p) => pastas.ehDeEditado(p.caminho));
+      e.catalogo = e.catalogo.filter((c) => material.naVez(base, c) && (editadoMarcado || !pastas.ehDeEditado(c.pasta)));
+      if (!e.catalogo.some((c) => c.descricao)) throw new Error('a IA ainda não assistiu nenhum vídeo dessas pastas — use “Assistir” antes');
+      e.pasta = escolhidas.map((p) => p.caminho).join(' + ');
       if (String(pedido || '').trim()) e.pedido = String(pedido).trim();
     }
     // a pessoa escolhe o vídeo: o Cortes vê só aquele take, e o que ela disse que quer dele

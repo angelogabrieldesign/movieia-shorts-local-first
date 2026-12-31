@@ -70,6 +70,13 @@ function driveFalso(pastas) {
   return { buscar, chamadas, token: async () => 'tk' };
 }
 
+test('a capa do episódio é o editado, ou o primeiro take enquanto não há editado; sem vídeo, nenhuma', () => {
+  const i = (id, pasta, tipo = 'video') => ({ id, nome: id, tipo, pasta: `4. YouTube / ${pasta}` });
+  const itens = [i('foto', '5. A', 'imagem'), i('take1', '5. A'), i('take2', '5. A'), i('solto', '6. B / 3. Extras'), i('t9', '7. C'), i('ed1', '7. C / 1. Editado!'), i('ed2', '7. C / 1. Editado!'), i('t10', '7. C')];
+  const capa = Object.fromEntries(episodios.listar({ canal: { episodios: { V9: { titulo: 'só o título' } } }, canalDrive: { indice: { itens } } }).map((e) => [e.episodio, e.capa]));
+  assert.deepStrictEqual(capa, { V5: 'take1', V6: null, V7: 'ed1', V9: null });
+});
+
 test('cria "N. TÍTULO" em 4. YouTube com a "1. Editado!" dentro; rodar de novo não duplica', async () => {
   const pastas = [{ id: 'YT', name: '4. YouTube', pai: 'RAIZ' }];
   const d = driveFalso(pastas);

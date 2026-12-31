@@ -199,6 +199,16 @@ test('revisão: aprovar vale para AQUELES cortes; mudou depois, a aprovação ca
   assert.strictEqual(ed.aprovadoAntes, '2026-11-08T12:00:00Z');
 });
 
+test('revisão: aprovar com a tela atrasada é recusado, e nada é gravado', (t) => {
+  const { dados, base } = episodioPronto(t);
+  const { vista } = longo.edicao(base, 'V3', { diretorioDados: dados });
+  const c = longo.edicao(base, 'V3', { diretorioDados: dados }).cortes[0];
+  longo.alternar(base, 'V3', c.id, { diretorioDados: dados });
+  assert.throws(() => longo.aprovar(base, 'V3', { diretorioDados: dados, vista }), /olhe de novo/);
+  assert.strictEqual(longo.edicao(base, 'V3', { diretorioDados: dados }).aprovado, null);
+  assert.ok(longo.aprovar(base, 'V3', { diretorioDados: dados, vista: longo.edicao(base, 'V3', { diretorioDados: dados }).vista }));
+});
+
 test('revisão: sem nenhuma palavra não dá para aprovar', (t) => {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'movieia-rev-'));
   t.after(() => fs.rmSync(dados, { recursive: true, force: true }));
@@ -273,6 +283,10 @@ test('o agente das cenas: o que ele decide vence a conta por palavras; resposta 
   const cenas = await longo.cenasPorIA(base, 'V3', { diretorioDados: dados, bin: '/claude', chamar: resposta([{ id: takes[0].id, cena: 1, motivo: 'abre' }, { id: takes[1].id, cena: 2, motivo: 'fecha' }, { id: takes[2].id, cena: null }]) });
   assert.deepStrictEqual(cenas[takes[0].id], { n: 1, titulo: 'ABERTURA', motivo: 'abre' });
   assert.strictEqual(base.canal.longos.V3.ordem, 'roteiro');
+  // de volta à ordem da gravação, a edição ainda sabe que as cenas existem: a tela não chama o agente outra vez
+  longo.ajustar(base, 'V3', { ordem: 'gravacao' });
+  assert.strictEqual(longo.edicao(base, 'V3', { diretorioDados: dados }).temCenas, true);
+  longo.ajustar(base, 'V3', { ordem: 'roteiro' });
   assert.deepStrictEqual(longo.ordem(base, 'V3', { diretorioDados: dados }).map((x) => x.id), [takes[0].id, takes[1].id, takes[2].id]);
   await assert.rejects(longo.cenasPorIA(base, 'V3', { diretorioDados: dados, bin: '/claude', chamar: resposta([{ id: takes[0].id, cena: 9 }]) }), /cena que não existe/);
   await assert.rejects(longo.cenasPorIA(base, 'V3', { diretorioDados: dados, bin: '/claude', chamar: resposta([{ id: takes[0].id, cena: 1 }]) }), /não disse a cena/);

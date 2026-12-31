@@ -739,7 +739,7 @@ async function cmdDrive([valor, ...resto]) {
     return console.log(`  ✓ ${arq}\n`);
   }
   const base = store.carregar();
-  const ind = await material.atualizar(base, { diretorioDados: dir });
+  const ind = await material.atualizar(base, { diretorioDados: dir, tudo: true });
   comBase((f) => { f.canalDrive = { ...(f.canalDrive || {}), indice: base.canalDrive.indice }; });
   const porPasta = {};
   for (const i of ind.itens) (porPasta[i.pasta || '(raiz)'] = porPasta[i.pasta || '(raiz)'] || []).push(i);

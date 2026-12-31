@@ -46,7 +46,7 @@ ipcMain.handle('longoEdicao', (_e, { ep }) => ({ ...longo.edicao(store.carregar(
 escrita('longoAlternar', (base, { ep, id }) => longo.alternar(base, ep, id, { diretorioDados: dir() }));
 escrita('longoMotivo', (base, { ep, motivo, ligado }) => longo.alternarMotivo(base, ep, motivo, !!ligado, { diretorioDados: dir() }));
 escrita('longoAjustar', (base, { ep, opcoes }) => longo.ajustar(base, ep, opcoes || {}));
-escrita('longoAprovar', (base, { ep }) => longo.aprovar(base, ep, { diretorioDados: dir() }));
+escrita('longoAprovar', (base, { ep, vista }) => longo.aprovar(base, ep, { diretorioDados: dir(), vista }));
 
 ipcMain.handle('longoTranscrever', async (_e, { ep }) => {
   if (transcrevendo[ep]) throw new Error('esse episódio já está sendo transcrito');
@@ -107,7 +107,7 @@ ipcMain.handle('longoExportar', async (_e, { ep, alvo, codec }) => {
 });
 // a timeline: as mexidas (lâmina, bordas, mover, apagar), o ⌘Z, voltar à proposta, a onda e
 // o vídeo leve de cada take
-escrita('longoMexer', (base, { ep, op, args }) => longo.mexer(base, ep, op, args || {}, { diretorioDados: dir() }));
+escrita('longoMexer', (base, { ep, op, args, vista }) => longo.mexer(base, ep, op, args || {}, { diretorioDados: dir(), vista }));
 // devolve sempre um objeto: "de volta à proposta" é null, e null na tela é erro
 escrita('longoDesfazer', (base, { ep }) => ({ linha: longo.desfazerLinha(base, ep) }));
 escrita('longoProposta', (base, { ep }) => longo.voltarProposta(base, ep));

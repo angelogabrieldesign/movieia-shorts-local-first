@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -336,6 +337,8 @@ function edicao(base, ep, { diretorioDados } = {}) {
     // os pedaços da timeline: a lista guardada ou, antes da primeira mexida, a proposta com ids s0, s1…
     pedacos: require('./linha').posicoes(linha || require('./linha').materializar(require('./premiere').segmentos({ takes, cortes: r.cortes }))),
     ep, opcoes: r.opcoes, cortes: r.cortes, semPalavras: r.semPalavras, ordem: e.ordem || 'gravacao', temRoteiro: !!roteiroDoEpisodio(base, ep),
+    // o agente já disse as cenas: na ordem da gravação os takes vêm sem elas, e a tela chamava o agente de novo
+    temCenas: !!e.cenas?.porTake,
     ...limpeza.conta(takes, r.cortes),
     ...contaDaLinha,
     // o loop do whisper vai marcado como ruído (a tela mostra apagado), e o take sem fala, como tal
@@ -348,6 +351,12 @@ function edicao(base, ep, { diretorioDados } = {}) {
     aprovadoAntes: e.aprovado && e.aprovado.assinatura !== assinatura ? e.aprovado.em : null,
     assinatura,
   };
+  /*
+   * A lista de pedaços que quem olha está vendo, para o `mexer` conferir. Não serve a `assinatura`: ela é
+   * da aprovação e só conta os cortes, e a ordem dos takes ou um take novo trocam os pedaços de lugar
+   * sem mudar corte nenhum.
+   */
+  res.vista = crypto.createHash('sha1').update(JSON.stringify(res.pedacos.map((p) => [p.id, p.take, p.de, p.ate]))).digest('hex');
   // os apoios no lugar de agora da timeline
   res.apoios = apoiosNaTimeline(res.apoiosGuardados, res.pedacos).map((x) => ({ ...x, temLeve: fs.existsSync(arquivoDoLeve(diretorioDados, x.fonte.id)) }));
   // o acabamento: os textos no lugar de agora e o zoom de cada pedaço
@@ -400,8 +409,10 @@ function ajustar(base, ep, opcoes) {
 }
 
 /** A pessoa aprovou a edição: vale esta lista de cortes, e mais nenhuma. */
-function aprovar(base, ep, { diretorioDados, em = new Date().toISOString() } = {}) {
+function aprovar(base, ep, { diretorioDados, vista, em = new Date().toISOString() } = {}) {
   const ed = edicao(base, ep, { diretorioDados });
+  // um take que terminou de transcrever agora traz cortes que a tela ainda não mostrou
+  if (vista !== undefined && vista !== ed.vista) throw new Error('a edição mudou: olhe de novo antes de aprovar');
   if (ed.semPalavras.length === ed.takes.length) throw new Error('nenhum take tem palavras ainda — transcreva antes (longo V? transcrever)');
   doEpisodio(base, ep).aprovado = { em, assinatura: ed.assinatura, bruto: ed.bruto, fica: ed.fica, cortes: ed.cortes.filter((c) => c.ligado).length };
   return doEpisodio(base, ep).aprovado;
@@ -617,10 +628,15 @@ async function exportarPrePronto(base, ep, { diretorioDados, token, alvo = '4k',
 /**
  * Uma mexida na timeline: cortar (lâmina), aparar (bordas), mover ou apagar um pedaço. Na primeira,
  * a lista nasce da proposta. A lista de antes vai para o histórico (o ⌘Z).
+ *
+ * `vista` é a `edicao().vista` que a tela tinha na hora da mexida. Até a primeira mexida o id do pedaço é
+ * a posição (s0, s1…): se um corte foi desfeito ou uma transcrição terminou nesse meio, o mesmo id já é
+ * outro pedaço, e o Delete apagava o errado. Sem `vista` (a CLI e o Diretor, que leem na hora), não confere.
  */
-function mexer(base, ep, op, args = {}, { diretorioDados } = {}) {
+function mexer(base, ep, op, args = {}, { diretorioDados, vista } = {}) {
   const linha = require('./linha');
   const ed = edicao(base, ep, { diretorioDados });
+  if (vista !== undefined && vista !== ed.vista) throw new Error('a edição mudou; tente de novo');
   const e = doEpisodio(base, ep);
   const atual = e.linha || linha.materializar(require('./premiere').segmentos(ed));
   if (!atual.length) throw new Error('não há pedaço nenhum na edição ainda (transcreva o episódio)');

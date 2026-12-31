@@ -630,6 +630,7 @@ test('o Cortes por pasta: só os takes brutos daquela pasta, e a quantidade pedi
     { id: 'v3', nome: 'IMG_3.MOV', tipo: 'video', segundos: 60, pasta: '4. YouTube / 3. OFICINA' },
   ];
   b.canalDrive.descricoes.v3 = { descricao: 'outra pasta', tipo: 'fala', temDados: false };
+  b.canalDrive.descricoes.pr2 = b.canalDrive.descricoes.v3;
   let stdin;
   const responde = (lista) => async (x) => { stdin = x.stdin; return { ok: true, texto: '```json\n' + JSON.stringify({ shorts: lista }) + '\n```' }; };
   const r = await canal.rodar(b, 'cortes', { pasta: 'quintal', quantos: 1, bin: '/falso', chamar: responde([BOA]) });
@@ -641,7 +642,7 @@ test('o Cortes por pasta: só os takes brutos daquela pasta, e a quantidade pedi
   // pediu 2, vieram 1: volta para o agente
   const r2 = await canal.rodar(b, 'cortes', { pasta: 'quintal', quantos: 2, bin: '/falso', chamar: responde([BOA]) });
   assert.equal(r2.ok, false);
-  assert.match(r2.motivo, /foram pedidos 2 vídeo\(s\) curto\(s\) — vieram 1/);
+  assert.match(r2.motivo, /pedido: 2 vídeos curtos — vieram 1/);
   await assert.rejects(canal.rodar(b, 'cortes', { pasta: 'lua', bin: '/falso', chamar: responde([BOA]) }), /nenhum vídeo do material numa pasta com "lua"/);
   await assert.rejects(canal.rodar(b, 'cortes', { quantos: 5, bin: '/falso', chamar: responde([BOA]) }), /de 1 a 3 por vez/);
 });
@@ -729,4 +730,33 @@ test('os takes para escolher: o material bruto e o editado, sem o que já é Sho
   assert.deepEqual(t[0], { id: 'v1', nome: 'IMG_1.MOV', pasta: '4. YouTube / 5. NO QUINTAL', segundos: 60, descricao: 'quintal', momentos: 2, catalogado: true, editado: false, shorts: 2 });
   assert.equal(t[1].editado, true);
   assert.equal(t[1].catalogado, false);
+});
+
+test('o Cortes nas pastas da vez: só o que está dentro delas, nunca o Drive inteiro', async () => {
+  const b = baseCom('x', false);
+  const quintal = 'Meu Youtube / 5. NO QUINTAL 🌿';
+  b.canalDrive.indice.itens = [
+    { id: 'v1', nome: 'IMG_1.MOV', tipo: 'video', segundos: 60, pasta: quintal },
+    { id: 'ed', nome: 'EP-4.mp4', tipo: 'video', segundos: 900, pasta: `${quintal} / 01. editado` },
+    { id: 'pr', nome: 'Olha.mp4', tipo: 'video', segundos: 40, pasta: `${quintal} / 2. Shorts` },
+    { id: 'v3', nome: 'IMG_3.MOV', tipo: 'video', segundos: 60, pasta: 'Meu Youtube / 3. NA OFICINA' },
+    // a pasta de Shorts da raiz tem o número que estiver livre: marcada sem querer, também não é material
+    { id: 'pr2', nome: 'Pronto.mp4', tipo: 'video', segundos: 40, pasta: '3. Shorts' },
+  ];
+  b.canalDrive.descricoes.v3 = { descricao: 'outra pasta', tipo: 'fala', temDados: false };
+  b.canalDrive.descricoes.pr2 = b.canalDrive.descricoes.v3;
+  let stdin = '';
+  const chamar = async (x) => { stdin = x.stdin; return { ok: true, texto: '```json\n' + JSON.stringify({ shorts: [BOA] }) + '\n```' }; };
+  await assert.rejects(canal.rodar(b, 'cortes', { daVez: true, bin: '/falso', chamar }), /escolha antes as pastas/);
+  assert.equal(stdin, '', 'sem escolha, a IA nem é chamada');
+  b.canalDrive.daVez = [{ id: 'p', caminho: quintal }, { id: 's', caminho: '3. Shorts' }];
+  const r = await canal.rodar(b, 'cortes', { daVez: true, pedido: 'a gaveta fechando', bin: '/falso', chamar });
+  assert.equal(r.ok, true);
+  assert.doesNotMatch(stdin, /undefined/);
+  assert.match(stdin, /a gaveta fechando/);
+  const catalogo = stdin.slice(stdin.indexOf('# O material de vídeo'));
+  assert.match(catalogo, /IMG_1\.MOV/);
+  assert.doesNotMatch(catalogo, /IMG_3\.MOV|EP-4\.mp4|Olha\.mp4|Pronto\.mp4/);
+  b.canalDrive.daVez = [{ id: 'e', caminho: `${quintal} / 01. editado` }];
+  await assert.rejects(canal.rodar(b, 'cortes', { daVez: true, bin: '/falso', chamar }), /ainda não assistiu/, 'marcou o editado: é ele que conta, e ninguém o assistiu');
 });

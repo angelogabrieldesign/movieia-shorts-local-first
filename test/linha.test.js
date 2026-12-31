@@ -140,3 +140,55 @@ test('editar pelo texto: tirar o trecho de todo pedaço que o contém; devolver 
   assert.deepStrictEqual(linha.devolver(l, 'a', 10, 11).map((p) => [p.de, p.ate])[0], [0, 11]);
   assert.deepStrictEqual(linha.devolver(l, 'a', 11.5, 11.8).map((p) => [p.take, p.de, p.ate]), [['a', 0, 10], ['a', 11.5, 11.8], ['b', 0, 5], ['a', 12, 20]], 'solto: logo depois do pedaço do take que vem antes');
 });
+
+test('a mexida leva a lista que a tela via: se o id já é outro pedaço, recusa sem tocar em nada', (t) => {
+  const longo = require('../src/core/longo');
+  const falas = require('../src/core/falas');
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'movieia-vista-'));
+  t.after(() => fs.rmSync(dados, { recursive: true, force: true }));
+  const takes = [{ id: 'tA', nome: 'CAM_20260102021909_0038.MP4', pasta: '4. YouTube / 3. Ep', segundos: 10 }, { id: 'tB', nome: 'CAM_20260102022909_0039.MP4', pasta: '4. YouTube / 3. Ep', segundos: 12 }];
+  t.mock.method(falas, 'takesDoEpisodio', () => takes);
+  fs.mkdirSync(path.join(dados, 'falas'), { recursive: true });
+  const transcrever = (id) => fs.writeFileSync(longo.arquivoDasPalavras(dados, id), JSON.stringify({ palavras: 'Hoje eu vou mostrar o vaso de barro agora mesmo'.split(' ').map((texto, i) => ({ de: i + (i > 4 ? 2 : 0), ate: i + 1 + (i > 4 ? 2 : 0), texto })), silencios: [{ de: 5, ate: 7 }] }));
+  const opc = { diretorioDados: dados };
+  const lista = (base) => longo.edicao(base, 'V3', opc).pedacos.map((p) => `${p.id}:${p.take}`);
+  const recusa = (base, vista) => {
+    for (const [op, args] of [['apagar', { id: 's1' }], ['aparar', { id: 's1', de: 8 }], ['mover', { id: 's1', para: 0 }], ['cortar', { id: 's1', t: 9 }], ['devolver', { take: 'tA', de: 5, ate: 7 }]]) {
+      assert.throws(() => longo.mexer(base, 'V3', op, args, { ...opc, vista }), /a edição mudou; tente de novo/, op);
+    }
+    const ed = longo.edicao(base, 'V3', opc);
+    assert.strictEqual(ed.linha, null, 'recusar não pode criar a lista editada');
+    assert.strictEqual(ed.podeDesfazer, false);
+  };
+
+  // 1. o s1 estava escolhido e, antes do Delete, um corte foi desfeito
+  transcrever('tA');
+  const um = { canalDrive: { indice: { itens: [] } } };
+  let vista = longo.edicao(um, 'V3', opc).vista;
+  assert.deepStrictEqual(lista(um), ['s0:tA', 's1:tA', 's2:tB']);
+  longo.alternar(um, 'V3', longo.edicao(um, 'V3', opc).cortes.find((c) => c.motivo === 'pausa').id, opc);
+  assert.deepStrictEqual(lista(um), ['s0:tA', 's1:tB'], 'o s1 agora é o take inteiro seguinte');
+  recusa(um, vista);
+
+  // 2. a transcrição do take B termina com o s1 escolhido
+  fs.rmSync(longo.arquivoDasPalavras(dados, 'tA'));
+  const dois = { canalDrive: { indice: { itens: [] } } };
+  vista = longo.edicao(dois, 'V3', opc).vista;
+  assert.deepStrictEqual(lista(dois), ['s0:tA', 's1:tB']);
+  transcrever('tA');
+  assert.deepStrictEqual(lista(dois), ['s0:tA', 's1:tA', 's2:tB']);
+  recusa(dois, vista);
+
+  // 3. a ordem troca os pedaços de lugar sem mudar corte nenhum: a assinatura da aprovação não vê isso
+  const antes = longo.edicao(dois, 'V3', opc);
+  takes[0].nome = 'CAM_20260102023909_0040.MP4';
+  const depois = longo.edicao(dois, 'V3', opc);
+  assert.strictEqual(depois.pedacos[0].take, 'tB');
+  recusa(dois, antes.vista);
+
+  // com a lista de agora, mexe; sem dizer nenhuma (a CLI e o Diretor), também
+  longo.mexer(dois, 'V3', 'apagar', { id: 's0' }, { ...opc, vista: depois.vista });
+  assert.deepStrictEqual(lista(dois), ['s1:tA', 's2:tA']);
+  longo.mexer(dois, 'V3', 'apagar', { id: 's1' }, opc);
+  assert.deepStrictEqual(lista(dois), ['s2:tA']);
+});

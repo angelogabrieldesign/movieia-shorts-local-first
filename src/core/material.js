@@ -52,7 +52,11 @@ function idDaPasta(link) {
 }
 
 function definirPasta(base, link) {
-  base.canalDrive = { ...(base.canalDrive || {}), pastaId: idDaPasta(link), link: String(link).trim() };
+  const pastaId = idDaPasta(link);
+  // Uma seleção vale só dentro da raiz em que foi feita. Ao trocar a raiz, mantê-la faria o
+  // próximo índice ler uma pasta da configuração anterior.
+  const daOutraRaiz = base.canalDrive?.pastaId && base.canalDrive.pastaId !== pastaId;
+  base.canalDrive = { ...(base.canalDrive || {}), pastaId, link: String(link).trim(), ...(daOutraRaiz ? { daVez: [] } : {}) };
   return base.canalDrive;
 }
 
@@ -66,11 +70,11 @@ function tipoDe(mime, nome) {
 }
 
 function cliente({ diretorioDados, buscar = fetch, token = () => google.token(diretorioDados, { nome: NOME, comoConectar: COMO_CONECTAR }) } = {}) {
-  async function listar(pastaId) {
+  async function listar(pastaId, { soPastas = false } = {}) {
     const itens = [];
     let pagina = '';
     do {
-      const p = new URLSearchParams({ q: `'${pastaId}' in parents and trashed = false`, fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink,videoMediaMetadata(durationMillis,width,height))', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+      const p = new URLSearchParams({ q: `'${pastaId}' in parents and trashed = false${soPastas ? ` and mimeType = '${PASTA}'` : ''}`, fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink,videoMediaMetadata(durationMillis,width,height))', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
       if (pagina) p.set('pageToken', pagina);
       const r = await buscar(`${API}/files?${p}`, { headers: { authorization: `Bearer ${await token()}` } });
       const j = await r.json();
@@ -84,7 +88,7 @@ function cliente({ diretorioDados, buscar = fetch, token = () => google.token(di
 
   return {
     /** O índice da pasta inteira, descendo nas subpastas. `caminho` é onde o arquivo mora. */
-    async indexar(pastaId, { fora = FORA_PADRAO } = {}) {
+    async indexar(pastaId, { fora = FORA_PADRAO, caminho: inicio = [] } = {}) {
       const saida = [];
       const pulou = [];
       async function descer(id, caminho, nivel) {
@@ -113,9 +117,17 @@ function cliente({ diretorioDados, buscar = fetch, token = () => google.token(di
           });
         }
       }
-      await descer(pastaId, [], 0);
+      await descer(pastaId, inicio, inicio.length);
       saida.pulou = pulou;
       return saida;
+    },
+
+    /** Só as pastas de um nível, em ordem: o que aparece ao navegar para escolher as da vez. */
+    async pastas(id, { fora = FORA_PADRAO } = {}) {
+      return (await listar(id, { soPastas: true }))
+        .filter((f) => !fora.some((x) => normal(f.name).includes(normal(x))))
+        .map((f) => ({ id: f.id, nome: f.name }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
     },
 
     /** A miniatura de um vídeo (o link do Drive pede o mesmo login). */
@@ -140,11 +152,70 @@ function cliente({ diretorioDados, buscar = fetch, token = () => google.token(di
   };
 }
 
-/** Indexa e guarda na base. Devolve o índice. */
-async function atualizar(base, { diretorioDados, buscar, token } = {}) {
+/**
+ * As pastas da vez: a pessoa escolhe quais quer editar agora, uma ou mais, para o app não ter de ler
+ * sempre o Drive inteiro. `canalDrive.daVez` = [{ id, caminho }]. Com elas escolhidas, o app só lê,
+ * assiste e corta o que está dentro delas; o resto do índice fica como estava. Sem nenhuma, vale o
+ * Drive inteiro (a linha de comando); a tela pede a escolha antes.
+ */
+const dentroDe = (pasta, caminho) => pasta === caminho || String(pasta || '').startsWith(`${caminho} / `);
+const daVez = (base) => base.canalDrive?.daVez || [];
+const naVez = (base, item) => !daVez(base).length || daVez(base).some((p) => dentroDe(item.pasta, p.caminho));
+
+// o caminho de cada pasta que o Drive já mostrou: a tela só devolve ids, e id que não veio daqui não entra
+const vistas = new Map();
+
+/** Um nível do Drive para escolher, com o que o app já sabe de cada pasta. Sem `id`, a raiz da marca. */
+async function navegar(base, { id, diretorioDados, buscar, token } = {}) {
+  const raiz = base.canalDrive?.pastaId;
+  if (!raiz) throw new Error('falta a pasta da marca no Drive (Configurar)');
+  const aqui = id || raiz;
+  if (aqui !== raiz && !vistas.has(aqui)) throw new Error('abra a pasta a partir do começo');
+  const caminho = aqui === raiz ? [] : vistas.get(aqui);
+  const lista = await cliente({ diretorioDados, ...(buscar ? { buscar } : {}), ...(token ? { token } : {}) }).pastas(aqui, { fora: base.canalDrive.fora || FORA_PADRAO });
+  // o que já saiu do app não é material: contado aqui, a pasta nunca chegaria a "todos assistidos"
+  const videos = (base.canalDrive.indice?.itens || []).filter((i) => i.tipo === 'video' && !ehDeShorts(i.pasta));
+  return lista.map((p) => {
+    const c = [...caminho, p.nome];
+    vistas.set(p.id, c);
+    const dela = videos.filter((v) => dentroDe(v.pasta, c.join(' / ')));
+    return { ...p, caminho: c.join(' / '), videos: dela.length, assistidos: dela.filter((v) => base.canalDrive.descricoes?.[v.id]?.momentos).length };
+  });
+}
+
+/** Guarda as escolhidas. Pasta dentro de outra escolhida já está coberta por ela. */
+function escolherPastas(base, ids) {
+  const antes = new Map(daVez(base).map((p) => [p.id, p.caminho]));
+  const novas = [...new Set(ids || [])].map((id) => {
+    const caminho = vistas.get(id)?.join(' / ') || antes.get(id);
+    if (!caminho) throw new Error('não reconheci uma das pastas — escolha de novo');
+    return { id, caminho };
+  });
+  if (!novas.length) throw new Error('escolha pelo menos uma pasta');
+  base.canalDrive.daVez = novas.filter((p) => !novas.some((q) => q.id !== p.id && dentroDe(p.caminho, q.caminho)));
+  return base.canalDrive.daVez;
+}
+
+/**
+ * Indexa e guarda na base. Devolve o índice. Com pastas da vez, lê só elas e troca no índice só o que é
+ * delas; `tudo` relê o Drive inteiro.
+ */
+async function atualizar(base, { diretorioDados, buscar, token, tudo = false } = {}) {
   if (!base.canalDrive?.pastaId) throw new Error('falta a pasta da marca no Drive — drive pasta <link da pasta>');
-  const itens = await cliente({ diretorioDados, ...(buscar ? { buscar } : {}), ...(token ? { token } : {}) }).indexar(base.canalDrive.pastaId, { fora: base.canalDrive.fora || FORA_PADRAO });
-  base.canalDrive.indice = { em: tempo.agora(), itens: [...itens], pulou: itens.pulou };
+  const c = cliente({ diretorioDados, ...(buscar ? { buscar } : {}), ...(token ? { token } : {}) });
+  const fora = base.canalDrive.fora || FORA_PADRAO;
+  const escolhidas = tudo ? [] : daVez(base);
+  if (!escolhidas.length) {
+    const itens = await c.indexar(base.canalDrive.pastaId, { fora });
+    base.canalDrive.indice = { em: tempo.agora(), itens: [...itens], pulou: itens.pulou };
+    return base.canalDrive.indice;
+  }
+  const novos = [];
+  for (const p of escolhidas) novos.push(...await c.indexar(p.id, { fora, caminho: p.caminho.split(' / ') }));
+  // o arquivo que mudou de pasta não pode ficar duas vezes
+  const ids = new Set(novos.map((i) => i.id));
+  const resto = (base.canalDrive.indice?.itens || []).filter((i) => !naVez(base, i) && !ids.has(i.id));
+  base.canalDrive.indice = { em: tempo.agora(), itens: [...resto, ...novos], pulou: base.canalDrive.indice?.pulou || [] };
   return base.canalDrive.indice;
 }
 
@@ -189,7 +260,7 @@ async function olhar(base, { diretorioDados, bin = require('./claude').acharClau
   if (!shorts.estadoProjeto(base).instalado) throw new Error('o Olho usa o ffmpeg do motor de vídeo, que ainda não está instalado (tela Vídeos curtos, ou short instalar-motor)');
   base.canalDrive.descricoes = base.canalDrive.descricoes || {};
   // a descrição feita só pela miniatura não tem `momentos`: é refeita
-  const faltam = (base.canalDrive.indice?.itens || []).filter((i) => i.tipo === 'video' && !ehDeShorts(i.pasta) && i.segundos && !base.canalDrive.descricoes[i.id]?.momentos).slice(0, limite);
+  const faltam = (base.canalDrive.indice?.itens || []).filter((i) => i.tipo === 'video' && !ehDeShorts(i.pasta) && i.segundos && naVez(base, i) && !base.canalDrive.descricoes[i.id]?.momentos).slice(0, limite);
   if (!faltam.length) return { novas: 0 };
   const tk = token || (await google.token(diretorioDados, { nome: NOME, comoConectar: COMO_CONECTAR }));
   const agente = claude.lerAgente(path.join(__dirname, '..', 'agentes', 'canal', 'olho.md'));
@@ -250,4 +321,4 @@ function paraAgente(base) {
   return { atualizadoEm: base.canalDrive.indice.em, pastas: porPasta };
 }
 
-module.exports = { PRAZO_QUADRO_MS, olhar, TIPOS_TAKE, FORA_PADRAO, NOME, ESCOPOS, conectar, estado, idDaPasta, definirPasta, tipoDe, cliente, atualizar, paraAgente };
+module.exports = { PRAZO_QUADRO_MS, olhar, TIPOS_TAKE, FORA_PADRAO, NOME, ESCOPOS, conectar, estado, idDaPasta, definirPasta, daVez, naVez, navegar, escolherPastas, tipoDe, cliente, atualizar, paraAgente };

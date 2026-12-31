@@ -61,10 +61,11 @@ function pastasNoDrive(base) {
     const m = nome && /^0*(\d{1,3})\.\s*(.*)$/.exec(nome);
     if (!m) continue;
     const ep = `V${Number(m[1])}`;
-    saida[ep] = saida[ep] || { nome, titulo: m[2].trim(), takes: 0, editado: false };
+    saida[ep] = saida[ep] || { nome, titulo: m[2].trim(), takes: 0, editado: false, capa: null };
     if (i.tipo === 'video') {
-      if (/^1\.\s*editado!?$/i.test(partes[k + 2] || '')) saida[ep].editado = true;
-      else if (partes.length === k + 2) saida[ep].takes++;
+      // a capa do episódio na tela: um quadro do editado, ou do primeiro take enquanto ele não existe
+      if (/^1\.\s*editado!?$/i.test(partes[k + 2] || '')) { if (!saida[ep].editado) saida[ep].capa = i.id; saida[ep].editado = true; }
+      else if (partes.length === k + 2) { saida[ep].takes++; saida[ep].capa = saida[ep].capa || i.id; }
     }
   }
   return saida;
@@ -102,6 +103,7 @@ function listar(base) {
         etapa,
         // pasta recém-criada está vazia, e o índice só conhece pasta que tem arquivo: vale o registro
         pasta: d ? { nome: d.nome, takes: d.takes, editado: d.editado } : m.pastaId ? { nome: m.pastaNome || '', takes: 0, editado: false } : null,
+        capa: d?.capa || null,
         // a pasta existe mas o nome não bate com o título de agora: oferecer renomear
         pastaDesatualizada: !!(m.titulo && (d || m.pastaId) && normal(m.pastaNome || d?.nome) !== normal(nomeDaPasta(ep, m.titulo))),
         pastaId: m.pastaId || null,
