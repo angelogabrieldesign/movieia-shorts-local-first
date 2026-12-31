@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" data-tema="escuro" data-layout="cheia">
+<html lang="pt-BR" data-tema="escuro" data-layout="rolo">
 <head>
   <meta charset="utf-8">
   <!-- short: é o player e a prévia do Remotion (o vídeo, os quadros e a miniatura do Drive) -->
@@ -7,75 +7,64 @@
         content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: short:; font-src 'self'; media-src short:; frame-src short:; connect-src short:;">
   <title>MovieIA</title>
   <link rel="stylesheet" href="estilo.css">
+  <!-- o Rolo vem depois e vence; o estilo.css é a base -->
+  <link rel="stylesheet" href="rolo.css">
 </head>
 <body>
-  <!-- A lateral: grafite com o relevo, o nome do app e o Configurar no pé. A versão fica no Configurar:
-       no rodapé seria ruído. -->
-  <nav>
-    <div class="arrasto"></div>
-    <div class="marca">
-      <img src="../../../assets/icone.png" alt="">
-      <div class="marca-nome">MovieIA</div>
-      <div class="marca-sub">Vídeos curtos</div>
+  <!-- O Rolo: o menu é a ponta do filme e fica no topo.
+       A ordem aqui é a ordem do Tab: a busca, Configurar e o menu vêm antes de qualquer lista. A faixa
+       inteira arrasta a janela; o que se clica nela, não. -->
+  <header>
+    <div class="topo-rolo">
+      <svg width="104" height="22" viewBox="0 0 104 22" role="img" aria-label="movieia" style="overflow:visible;flex:none"><g fill="currentColor" transform="translate(0 20.5) scale(0.022 -0.022)"><path transform="translate(0 0)" d="M26 573H251L290 337V0H64V372ZM483 590Q563 590 619 557Q675 524 704 463Q734 403 734 321V0H508V289Q508 346 482 377Q455 407 405 407Q369 407 343 391Q317 375 303 346Q290 316 290 274L222 311Q234 403 272 465Q310 527 364 559Q419 590 483 590ZM927 590Q1006 590 1063 557Q1119 524 1148 463Q1178 403 1178 321V0H952V289Q952 346 926 377Q899 407 849 407Q813 407 787 391Q761 375 747 346Q734 316 734 274L666 311Q678 403 715 465Q753 527 808 559Q863 590 927 590Z"/><path transform="translate(1178.0 0)" d="M400 -17Q288 -17 205 21Q121 59 74 127Q28 196 28 286Q28 377 74 446Q121 514 205 552Q288 590 400 590Q511 590 595 552Q679 514 725 446Q772 377 772 286Q772 196 725 127Q679 59 595 21Q511 -17 400 -17ZM400 149Q446 149 478 165Q510 181 527 212Q544 243 544 286Q544 330 527 361Q510 392 478 408Q446 424 400 424Q355 424 322 408Q289 392 272 361Q255 330 255 287Q255 243 272 212Q289 181 322 165Q355 149 400 149Z"/><path transform="translate(1932.0 0)" d="M432 109 358 110 546 573H785L521 0H264L-0 573H248Z"/><path transform="translate(2672.0 0)" d="M53 583 165 560 278 583V0H53ZM166 622Q107 622 72 651Q36 680 36 729Q36 778 72 807Q107 835 166 835Q224 835 259 807Q294 778 294 729Q294 680 259 651Q224 622 166 622Z"/><path transform="translate(2958.0 0)" d="M394 -17Q289 -17 206 21Q123 59 76 128Q28 197 28 289Q28 379 74 447Q120 514 200 552Q280 590 381 590Q485 590 558 546Q632 501 672 420Q711 339 711 228H211V354H583L518 310Q514 350 498 378Q481 406 454 421Q426 435 389 435Q347 435 317 419Q287 402 271 373Q255 344 255 307Q255 255 278 219Q302 184 348 165Q394 146 463 146Q527 146 586 162Q646 178 697 206V67Q635 26 560 5Q485 -17 394 -17Z"/><path transform="translate(3653.0 0)" d="M53 583 165 560 278 583V0H53ZM166 622Q107 622 72 651Q36 680 36 729Q36 778 72 807Q107 835 166 835Q224 835 259 807Q294 778 294 729Q294 680 259 651Q224 622 166 622Z"/><path transform="translate(3939.0 0)" d="M565 0 537 205 566 286 537 366 565 573H799L761 287L799 0ZM615 286Q603 195 562 127Q521 58 458 21Q394 -17 313 -17Q229 -17 165 21Q102 59 66 127Q30 196 30 286Q30 377 66 446Q102 514 165 552Q229 590 313 590Q394 590 458 553Q521 515 562 447Q603 379 615 286ZM258 286Q258 248 274 218Q289 188 318 171Q346 154 383 154Q421 154 455 171Q490 188 516 218Q542 248 554 286Q542 325 516 355Q490 385 455 402Q421 419 383 419Q346 419 318 402Q289 385 274 355Q258 325 258 286Z"/></g></svg>
+      <button type="button" class="barra-comando" id="barra-comando"><span>Buscar ou pedir algo: “fazer vídeos curtos”, “revisar”, “Diretor”</span><kbd id="atalho-comando">⌘K</kbd></button>
+      <button type="button" class="ir-configurar" data-tela="ajustes">Configurar</button>
     </div>
-    <button data-tela="hoje" class="on"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Hoje<span class="contador" id="nav-contador" hidden></span></button>
-    <button data-tela="shorts"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>Vídeos curtos</button>
-    <button data-tela="diretor"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Diretor</button>
-    <button data-tela="episodios"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v4M16 5v4"/></svg>Episódios</button>
-    <button data-tela="longo"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 9h19M2.5 15h19M7 5v4M12 5v4M17 5v4M7 15v4M12 15v4M17 15v4"/></svg>Editar o longo</button>
-    <button data-tela="equipe"><svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Pautas e roteiros</button>
-    <button data-tela="radar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5"/></svg>Referências</button>
-    <div class="rodape">
-      <button data-tela="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Configurar</button>
-    </div>
-  </nav>
+    <nav aria-label="Seções">
+      <button type="button" data-tela="hoje" class="on" aria-current="page">Hoje<span class="contador" id="nav-contador" hidden></span></button>
+      <button type="button" data-tela="shorts">Vídeos curtos</button>
+      <button type="button" data-tela="diretor">Diretor</button>
+      <button type="button" data-tela="episodios">Episódios</button>
+      <button type="button" data-tela="longo">Editar o longo</button>
+      <button type="button" data-tela="equipe">Pautas e roteiros</button>
+      <button type="button" data-tela="radar">Referências</button>
+    </nav>
+  </header>
 
   <main>
-    <div class="topo"></div>
     <div class="conteudo">
-      <!-- a barra de comando (⌘K no Mac, Ctrl+K no PC): também é o "Fazer Shorts novos" -->
-      <div class="barra-comando" id="barra-comando" role="button" tabindex="0"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Buscar ou pedir algo: “fazer vídeos curtos”, “revisar”, “Diretor”<kbd id="atalho-comando">⌘K</kbd></div>
-
       <section class="tela on" id="tela-hoje">
         <div id="hoje-caixa"></div>
       </section>
 
       <section class="tela" id="tela-shorts">
-        <h1>Vídeos curtos</h1>
-        <div class="sub">para Shorts, Reels e TikTok: a IA sugere e exporta; você revisa, ajusta se quiser e manda ao Drive com o texto do post</div>
-        <div id="sh-caixa" class="yt-corpo"></div>
+        <div id="sh-caixa"></div>
       </section>
 
       <section class="tela" id="tela-diretor">
-        <h1>Diretor</h1>
-        <div class="sub">converse sobre o canal; ele lê a série, o material e o que a equipe entregou</div>
-        <div id="caixa-diretor" class="yt-corpo"></div>
+        <div id="caixa-diretor"><div class="ro-faixa"><h1>Diretor</h1></div><p class="ro-sub">carregando…</p></div>
       </section>
       <section class="tela" id="tela-episodios">
-        <h1>Episódios</h1>
-        <div class="sub">cada vídeo da série: título, pasta no Drive, pauta, roteiro, análise do editado e os vídeos curtos dele</div>
-        <div id="caixa-episodios" class="yt-corpo"></div>
+        <div id="caixa-episodios"><div class="ro-faixa"><h1>Episódios</h1></div><p class="ro-sub">carregando…</p></div>
       </section>
       <section class="tela" id="tela-longo">
-        <div id="longo-caixa"></div>
+        <div id="longo-caixa"><div class="ro-faixa"><h1>Editar o episódio longo</h1></div><p class="ro-sub">carregando…</p></div>
       </section>
       <section class="tela" id="tela-equipe">
-        <h1>Pautas e roteiros</h1>
-        <div class="sub">a equipe de agentes: leitura da semana, pautas, roteiro com teleprompter, títulos e hashtags</div>
-        <div id="caixa-equipe" class="yt-corpo"></div>
+        <div id="caixa-equipe"><div class="ro-faixa"><h1>Pautas e roteiros</h1></div><p class="ro-sub">carregando…</p></div>
       </section>
       <section class="tela" id="tela-radar">
-        <h1>Referências</h1>
-        <div class="sub">o que está viralizando no nicho — referência, não cópia</div>
-        <div id="caixa-radar" class="yt-corpo"></div>
+        <div id="caixa-radar"><div class="ro-faixa"><h1>Referências</h1></div><p class="ro-sub">carregando…</p></div>
       </section>
 
       <section class="tela" id="tela-ajustes">
-        <div id="configurar-caixa"></div>
-        <h2 class="secao">Ajustes</h2>
-        <div class="sub">o perfil do canal, as conexões e o motor de vídeo</div>
-        <div id="ajustes-conteudo"></div>
-        <div class="mini versao-app" id="versao"></div>
+        <div id="configurar-caixa"><div class="ro-faixa"><h1>Configurar</h1></div><p class="ro-sub">carregando…</p></div>
+        <div class="cg-ajustes">
+          <h2>Ajustes</h2>
+          <p>o perfil completo do canal, as conexões e o motor de vídeo</p>
+          <div id="ajustes-conteudo"></div>
+          <p class="cg-versao" id="versao"></p>
+        </div>
       </section>
     </div>
   </main>
@@ -87,6 +76,7 @@
   <div id="erro" hidden></div>
 
   <script src="../../core/formato.js"></script>
+  <script src="pet.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

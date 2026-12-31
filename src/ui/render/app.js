@@ -54,11 +54,6 @@ estado.pautaAberta = null;
 /** Os números como o Brasil escreve: vêm do mesmo formato.js do núcleo (window.fmt), nunca daqui. */
 const { num } = window.fmt;
 const inteiro = (v) => (v === null || v === undefined ? '—' : num(v, 0));
-/** Texto longo vira 2 linhas com "ver mais": o conteúdo continua lá, só não grita. */
-const curto = (t, linhas = 2) => (t ? `<span class="corta" style="--linhas:${linhas}" title="clique para ler inteiro">${esc(t)}</span>` : '');
-function ligarCortes(raiz) {
-  raiz.querySelectorAll('.corta').forEach((c) => c.addEventListener('click', (ev) => { ev.stopPropagation(); c.classList.toggle('aberto'); }));
-}
 // só abre YouTube e pasta do Drive: quem confere o endereço é o processo principal (abrirLink)
 function ligarLinksYoutube(raiz) {
   raiz?.querySelectorAll('[data-yt-link]').forEach((b) => b.addEventListener('click', () => tentar(() => api.abrirLink({ link: b.dataset.ytLink }))));
@@ -84,20 +79,94 @@ const fecharDialogo = () => $('#dialogo').close();
 
 // ── navegação ──
 
-const CARREGAR = { longo: () => mostrarLongo(), hoje: () => mostrarHoje(), shorts: () => mostrarShorts(), diretor: () => mostrarDiretor(), episodios: () => mostrarEpisodios(), equipe: () => mostrarEquipe(), radar: () => mostrarRadar(), ajustes: () => mostrarAjustes() };
+const CARREGAR = { longo: () => mostrarLongo(), hoje: () => mostrarHoje(), shorts: () => mostrarShorts(), diretor: () => mostrarDiretor({ chegando: true }), episodios: () => mostrarEpisodios(), equipe: () => mostrarEquipe(), radar: () => mostrarRadar(), ajustes: () => mostrarAjustes() };
 function ir(tela) {
+  if (estado.tela === 'hoje' && tela !== 'hoje') { limparHoje(); estado.hojeRolagem = null; }
+  // Não deixe um relógio da mesa pendurado depois de sair dela: além de trabalho inútil,
+  // ele poderia redesenhar a tela caso a pessoa voltasse antes do próximo ciclo.
+  if (tela !== 'shorts') { clearTimeout(estado.relogioShorts); estado.estudioTocador?.pause?.(); }
   estado.tela = tela;
   if (tela !== 'shorts') barraDeAcao(null);
   if (tela !== 'longo') pararLongo();
-  $$('nav button[data-tela]').forEach((b) => b.classList.toggle('on', b.dataset.tela === tela));
+  $$('header [data-tela]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tela === tela);
+    if (b.dataset.tela === tela) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   $$('.tela').forEach((s) => s.classList.toggle('on', s.id === `tela-${tela}`));
   CARREGAR[tela]?.();
 }
-$$('nav button[data-tela]').forEach((b) => b.addEventListener('click', () => ir(b.dataset.tela)));
+$$('header [data-tela]').forEach((b) => b.addEventListener('click', () => ir(b.dataset.tela)));
 
-const faixaDeFalha = (falhas, chave, quem) => (falhas?.[chave] ? `<div class="frase atencao falha-fixa"><div><b>${esc(quem)} não conseguiu (${esc(quandoFoi(falhas[chave].em))}):</b> ${esc(falhas[chave].motivo)}</div><button class="sh-x" data-falha-vista="${esc(chave)}" title="Fechar">✕</button></div>` : '');
+const faixaDeFalha = (falhas, chave, quem) => (falhas?.[chave] ? `<div class="ro-falha falha-fixa" role="alert"><div><b>!</b><p><b>${esc(quem)} não conseguiu (${esc(quandoFoi(falhas[chave].em))}):</b> ${esc(falhas[chave].motivo)}</p><button type="button" class="btn pequeno" data-falha-vista="${esc(chave)}" title="Fechar" aria-label="Fechar este aviso">✕</button></div></div>` : '');
 function ligarFalhas(raiz, refazer) {
   raiz.querySelectorAll('[data-falha-vista]').forEach((b) => b.addEventListener('click', async () => { await tentar(() => api.falhaVista({ chave: b.dataset.falhaVista })); refazer(); }));
+}
+
+// ── o que Diretor, Episódios e Pautas usam ──
+
+/* desenhados aqui: a fonte do app não tem estes sinais, e o Windows punha no lugar um emoji colorido */
+const ICONES = {
+  lupa: '<circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/>',
+  aviso: '<path d="M10 3 18 17H2z"/><path d="M10 8.5v3.5M10 14.6v.1"/>',
+  tocar: '<path fill="currentColor" d="M6 4v12l10-6z"/>',
+  fora: '<path d="M8 4h8v8M16 4 5 15"/>',
+  pausar: '<path d="M7 4v12M13 4v12"/>',
+  lamina: '<circle cx="5.5" cy="15" r="2.5"/><circle cx="14.5" cy="15" r="2.5"/><path d="M7 13 14 3M13 13 6 3"/>',
+  desfazer: '<path d="M4 8h8a4 4 0 0 1 0 8H8M7.5 4 3.5 8l4 4"/>',
+};
+const icone = (nome) => `<svg class="ro-ic" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONES[nome]}</svg>`;
+
+/** Como achar de novo, depois de redesenhar, o mesmo campo ou botão: pelo id, ou pelos data-* que a tela já usa. */
+const enderecoDe = (el) => (el.id ? `#${CSS.escape(el.id)}` : Object.entries(el.dataset || {}).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(String(v))}"]`).join('') || null);
+
+/**
+ * Troca o conteúdo da tela sem apagar o que é da pessoa: o que está digitado e ainda não foi salvo, o foco
+ * com o cursor e as dobras abertas. Estas telas se redesenham sozinhas enquanto a IA trabalha; antes,
+ * o título pela metade sumia a cada 4 s. `trocando` avisa os campos que saíram da tela porque ela foi
+ * redesenhada, e não porque a pessoa terminou: sem isso, o "sair do campo" salvava o título pela metade.
+ */
+function trocarSemPerder(caixa, html) {
+  const foco = caixa.contains(document.activeElement) ? document.activeElement : null;
+  const ondeFoco = foco && enderecoDe(foco);
+  const cursor = foco && typeof foco.selectionStart === 'number' ? [foco.selectionStart, foco.selectionEnd] : null;
+  const digitados = $$('input, textarea', caixa).filter((c) => c.value !== c.defaultValue).map((c) => [enderecoDe(c), c.value]).filter(([onde]) => onde);
+  const abertas = $$('details[open], .eo-dobra[aria-expanded="true"]', caixa).map(enderecoDe).filter(Boolean);
+  caixa.trocando = true;
+  caixa.innerHTML = html;
+  caixa.trocando = false;
+  for (const [onde, valor] of digitados) { const c = $(onde, caixa); if (c) c.value = valor; }
+  for (const onde of abertas) { const c = $(onde, caixa); if (c) { if ('open' in c) c.open = true; else c.setAttribute('aria-expanded', 'true'); } }
+  // o foco só volta para o MESMO lugar: cair no botão seguinte faria o 2º Enter apertar outra coisa.
+  // E é conforto: se falhar, a tela ainda precisa ligar os cliques, que vêm depois daqui
+  try {
+    const alvo = ondeFoco && $(ondeFoco, caixa);
+    alvo?.focus({ preventScroll: true });
+    if (alvo && cursor) alvo.setSelectionRange(...cursor);
+  } catch { /* sem o foco de volta */ }
+}
+
+/** O relógio de uma tela que se atualiza sozinha: um por tela, e só enquanto ela está aberta. */
+function marcarRelogio(chave, mostrar, ms) {
+  const { tela } = estado;
+  clearTimeout(estado[chave]);
+  estado[chave] = setTimeout(() => estado.tela === tela && mostrar({ relogio: true }), ms);
+}
+
+/**
+ * A leitura falhou. Com a tela já desenhada, tenta de novo daqui a pouco: antes, uma falha só parava o
+ * relógio para sempre, e o "trabalhando…" ficava ali depois de o trabalho ter terminado.
+ */
+function leituraFalhou(caixa, titulo, mostrar, { relogio, assinatura, ms }) {
+  if (!caixa.dataset.pronta) return telaSemResposta(caixa, titulo, mostrar);
+  estado[assinatura] = null;
+  marcarRelogio(relogio, mostrar, ms);
+}
+
+/** A tela não abriu: diz isso no lugar dela. Se já havia conteúdo, ele fica, e o aviso do pé basta. */
+function telaSemResposta(caixa, titulo, refazer) {
+  if (!caixa || caixa.dataset.pronta) return;
+  caixa.innerHTML = `<div class="ro-faixa"><h1>${titulo}</h1></div><div class="ro-vazio" role="alert">${pet('triste')}<div><h2>Esta tela não abriu.</h2><p>O app não conseguiu ler os dados dela. O que já estava guardado continua guardado.</p><button type="button" class="btn" data-de-novo>Tentar de novo</button></div></div>`;
+  $('[data-de-novo]', caixa).addEventListener('click', refazer);
 }
 
 // ── Shorts ──
@@ -110,7 +179,15 @@ const ESTADO_SHORT = { proposta: 'proposta', aprovado: 'aprovado', pronto: 'pron
 // as peças do motion ligado à fala, com o nome que aparece no cartão
 const MOTION_NOME = { apontar: 'apontar o objeto', perfil: 'cartão do perfil', nfc: 'ondas do NFC', link: 'link aberto', presente: 'presente', numero: 'número rolando' };
 
-async function mostrarShorts() {
+/** Um relógio só: antes, cada desenho da mesa e do estúdio deixava o seu correndo. */
+function voltarAosShorts(ms = 3000) {
+  clearTimeout(estado.relogioShorts);
+  estado.relogioShorts = setTimeout(() => estado.tela === 'shorts' && mostrarShorts({ relogio: true }), ms);
+}
+
+const rolagemDasFitas = (caixa) => Object.fromEntries($$('[data-fita]', caixa).map((f) => [f.dataset.fita, f.scrollLeft]));
+
+async function mostrarShorts({ relogio = false } = {}) {
   const caixa = $('#sh-caixa');
   const d = await tentar(() => api.shorts());
   if (!d || estado.tela !== 'shorts' || !caixa) return;
@@ -118,45 +195,72 @@ async function mostrarShorts() {
   const ocupado = d.olho || d.cortesRodando || Object.keys(d.gerando).length;
   if (estado.estudioShort) {
     if (d.lista.some((x) => x.id === estado.estudioShort)) {
+      estado.mesaAssinatura = null;
       await mostrarEstudio(d, caixa);
-      if (d.gerando[estado.estudioShort]) setTimeout(() => estado.tela === 'shorts' && mostrarShorts(), 3000);
+      if (d.gerando[estado.estudioShort]) voltarAosShorts();
       return;
     }
     estado.estudioShort = null; // descartado ou apagado: volta para a mesa
   }
   $('#tela-shorts')?.classList.remove('foco-estudio');
   barraDeAcao(null);
+  if (ocupado) voltarAosShorts(); else clearTimeout(estado.relogioShorts);
 
+  // a volta do relógio só redesenha se algo mudou: com a mesa cheia, trocar tudo a cada 3 s recarregava
+  // todos os vídeos e tirava o foco e a rolagem de onde estavam
+  const assinatura = JSON.stringify(d);
+  if (relogio && estado.mesaAssinatura === assinatura && caixa.querySelector('.ro-faixa')) return;
+  estado.mesaAssinatura = assinatura;
+  const rolagens = estado.mesaRolagem?.fitas || rolagemDasFitas(caixa);
+  const focado = caixa.contains(document.activeElement) ? document.activeElement : null;
+  // o foco volta para o MESMO botão; se ele sumiu, para o cartão, que não responde ao Enter. Cair na ação
+  // seguinte fazia o 2º Enter em "Aprovar o texto" exportar
+  const cartaoFocado = focado?.closest('[data-estudio]')?.dataset.estudio;
+  const qualFoco = !focado ? null : focado.id ? `#${focado.id}`
+    : focado.dataset.mini ? `[data-mini="${focado.dataset.mini}"][data-id="${CSS.escape(focado.dataset.id)}"]`
+      : focado.dataset.sh ? `[data-sh="${focado.dataset.sh}"][data-id="${CSS.escape(focado.dataset.id)}"]`
+        : focado.matches('.ms-abre') ? `.ms-abre[data-id="${CSS.escape(focado.dataset.id)}"]`
+          : focado.matches('summary') ? `.${focado.parentElement.classList[focado.parentElement.classList.length - 1]} > summary` : null;
+
+  const propostas = d.lista.filter((x) => x.estado === 'proposta').length;
   caixa.innerHTML = `
-    ${!d.projeto.instalado ? `<div class="frase atencao ep-aviso"><div>O motor de vídeo ainda não está instalado neste computador. Dá para propor e aprovar o texto; para <b>exportar o vídeo</b> e <b>analisar o corte</b>, instale ou atualize aqui (uns 2 GB, com o modelo de fala; o tempo depende da sua internet).</div><button class="btn" id="sh-instalar">Instalar neste computador</button></div>` : ''}
-    ${faixaDeFalha(d.falhas, 'cortes', 'O Cortes')}
-    ${d.cortesRodando ? '<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os vídeos curtos aparecem em Gerando e exportam sozinhos.</div></div>' : ''}
-    <div class="sh-topo">
-      <div class="sh-material">
-        <div class="yt-sobre">Material do Drive</div>
-        <b>${d.material.videos ? `A IA já assistiu ${d.material.catalogados} dos seus ${d.material.videos} vídeos` : 'Nenhum vídeo ainda'}</b>
-        <span class="mini">${d.olho ? `assistindo: ${esc(d.olho)}…` : faltaCatalogo ? `${faltaCatalogo} ainda não assistido${faltaCatalogo > 1 ? 's' : ''} — ela só sugere trechos do que já viu` : d.material.videos ? 'ela conhece a linha do tempo de cada vídeo' : d.material.podeLer ? 'clique em “Ler o Drive” para a IA assistir os seus vídeos' : 'conecte o Google e escolha a pasta do canal em Configurar'}${d.aprovados || d.reprovados ? ` · já aprendeu com ${d.aprovados} aprovado(s) e ${d.reprovados} descartado(s)` : ''}</span>
-      </div>
-      <button class="btn sutil pequeno${d.olho ? ' trabalhando' : ''}" id="sh-olho"${d.olho || !d.material.podeLer ? ' disabled' : ''} title="Lê a pasta do Drive e assiste o que for novo">${d.olho ? 'assistindo…' : faltaCatalogo ? `Assistir os ${faltaCatalogo} novos` : d.material.indexado ? 'Procurar vídeos novos' : 'Ler o Drive'}</button>
-      <div class="sh-propor">
-        ${d.lista.some((x) => x.estado === 'proposta') ? `<button class="btn sutil pequeno" id="sh-limpar" title="Apaga as propostas em texto que você não aceitou. Os aprovados e os prontos ficam.">Limpar propostas · ${d.lista.filter((x) => x.estado === 'proposta').length}</button>` : ''}
-        <button class="btn${d.cortesRodando ? ' trabalhando' : ''}" id="sh-novos"${d.cortesRodando || !d.material.catalogados ? ' disabled' : ''}>${d.cortesRodando ? 'a IA está escolhendo…' : '＋ Fazer vídeos curtos'}</button>
-      </div>
+    <div class="ro-faixa"><h1>Vídeos curtos</h1><div class="ro-acoes">
+      ${propostas ? `<button type="button" class="btn preto" id="sh-limpar" title="Apaga as propostas em texto que você não aceitou. Os aprovados e os prontos ficam.">Limpar propostas · ${propostas}</button>` : ''}
+      <button type="button" class="btn${d.cortesRodando ? ' trabalhando' : ''}" id="sh-novos"${d.cortesRodando ? ' disabled' : ''}>${d.cortesRodando ? 'a IA está escolhendo…' : '＋ Fazer vídeos curtos'}</button>
+    </div></div>
+    <div class="ms-avisos">
+      ${!d.projeto.instalado ? '<div class="ro-nota"><p>O motor de vídeo ainda não está instalado neste computador. Dá para propor e aprovar o texto; para <b>exportar o vídeo</b> e <b>analisar o corte</b>, instale ou atualize aqui (uns 2 GB, com o modelo de fala; o tempo depende da sua internet).</p><button type="button" class="btn" id="sh-instalar">Instalar neste computador</button></div>' : ''}
+      ${faixaDeFalha(d.falhas, 'cortes', 'O Cortes')}
+      ${d.cortesRodando ? '<div class="ro-nota"><i class="pulso"></i><p><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os vídeos curtos aparecem em Gerando e exportam sozinhos.</p></div>' : ''}
     </div>
-    ${!d.lista.length ? '<div class="vazio">Nenhum vídeo curto ainda. Clique em “Fazer vídeos curtos”: a IA escolhe de 1 a 3 trechos e o app já exporta cada um. Você só revisa.</div>' : mesaDosShorts(d)}
-    ${boletimDosReels(d.desempenho)}
-    ${d.paraRefazer.length ? `<details class="yt-porque sh-reprovados"><summary>Reprovados recentes · ${d.paraRefazer.length}</summary>${d.paraRefazer.map((r) => `<div class="linha-btn"><span><b>${esc(r.gancho)}</b> <span class="mini">${esc(r.episodio || '')} · ${esc(r.motivo)}</span></span><button class="btn sutil pequeno" data-sh="refazer" data-id="${esc(r.id)}" title="Recria com o mesmo corte e texto, já aprovado, e exporta de novo">Refazer</button></div>`).join('')}</details>` : ''}`;
+    <div class="ms-material">
+${d.material.pastas.length ? `<p><b>Pastas da vez</b> ${esc(d.material.pastas.map((p) => nomeDaPasta(p.caminho)).join(' · '))}<small>${d.olho ? `${esc(d.olho)}…` : faltaCatalogo ? `a IA já assistiu ${d.material.catalogados} dos ${d.material.videos} vídeos delas; só corta do que já viu` : `${d.material.videos} vídeo${d.material.videos === 1 ? '' : 's'}, todos assistidos`}${d.aprovados || d.reprovados ? ` · já aprendeu com ${d.aprovados} aprovado(s) e ${d.reprovados} descartado(s)` : ''}</small></p>
+      <div class="ms-botoes"><button type="button" class="btn sutil" id="sh-pastas"${d.olho ? ' disabled' : ''}>Trocar as pastas</button><button type="button" class="btn sutil${d.olho ? ' trabalhando' : ''}" id="sh-olho"${d.olho || !faltaCatalogo ? ' disabled' : ''}>${d.olho ? 'assistindo…' : faltaCatalogo ? textoAssistir(faltaCatalogo) : 'Tudo assistido'}</button></div>` : `<p><b>Material do Drive</b> Nenhuma pasta escolhida<small>${d.material.podeLer ? 'o app só lê as pastas que você marcar, uma ou mais' : 'conecte o Google e escolha a pasta do canal em Configurar'}</small></p>
+      ${d.material.podeLer ? '<button type="button" class="btn sutil" id="sh-pastas">Escolher as pastas</button>' : '<button type="button" class="btn sutil" id="sh-configurar">Configurar</button>'}`}
+    </div>
+    ${!d.lista.length ? `<div class="ro-vazio">${pet('dormindo')}<div><h2>Nenhum vídeo curto ainda.</h2><p>Escolha a pasta do Drive e a IA corta de 1 a 3 vídeos curtos só dela; o app já exporta cada um. Você só revisa.</p></div></div>` : mesaDosShorts(d)}
+    <div class="ms-pe">
+      ${d.paraRefazer.length ? `<details class="ms-reprovados"${estado.reprovadosFechado ? '' : ' open'}><summary>Reprovados recentes · ${d.paraRefazer.length}</summary><ul>${d.paraRefazer.map((r) => `<li><p><b>${esc(r.gancho || SEM_TITULO)}</b> ${esc([r.episodio && nomeEpisodio(r.episodio), r.motivo].filter(Boolean).join(' · '))}</p><button type="button" class="btn sutil pequeno" data-sh="refazer" data-id="${esc(r.id)}" title="Recria com o mesmo corte e texto, já aprovado, e exporta de novo">Refazer</button></li>`).join('')}</ul></details>` : ''}
+      ${boletimDosReels(d.desempenho)}
+    </div>`;
 
+  $$('[data-fita]', caixa).forEach((f) => (f.scrollLeft = rolagens[f.dataset.fita] || 0));
+  const alvoFoco = (qualFoco && caixa.querySelector(qualFoco)) || (cartaoFocado && caixa.querySelector(`[data-estudio="${CSS.escape(cartaoFocado)}"]`));
+  alvoFoco?.focus({ preventScroll: true });
+  if (estado.mesaRolagem) { $('main').scrollTop = estado.mesaRolagem.pagina; caixa.querySelector(`.ms-abre[data-id="${CSS.escape(estado.mesaRolagem.id)}"]`)?.focus({ preventScroll: true }); estado.mesaRolagem = null; }
   $('#sh-olho')?.addEventListener('click', async () => {
     const p = api.canalOlho();
     setTimeout(mostrarShorts, 300);
     await tentar(() => p);
     mostrarShorts();
   });
-  // um botão só, que abre a paleta com as três saídas (do material, de uma pauta, escolher o vídeo)
-  $('#sh-novos')?.addEventListener('click', () => abrirPaleta('Fazer vídeos curtos'));
+  // a pasta quem escolhe é a pessoa; a IA só corta dentro dela
+  $('#sh-novos')?.addEventListener('click', () => abrirPastas());
+  $('#sh-configurar')?.addEventListener('click', () => ir('ajustes'));
+  $('#sh-pastas')?.addEventListener('click', () => abrirPastas());
   caixa.querySelectorAll('[data-sh]').forEach((b) => b.addEventListener('click', () => acaoShort(b.dataset.sh, b.dataset.id, b)));
   ligarMesa(caixa);
+  caixa.querySelector('.ms-reprovados')?.addEventListener('toggle', (e) => (estado.reprovadosFechado = !e.target.open));
   caixa.querySelector('.sh-boletim')?.addEventListener('toggle', (e) => (estado.boletimAberto = e.target.open));
   caixa.querySelectorAll('.sh-boletim [data-yt-link]').forEach((b) => b.addEventListener('click', () => tentar(() => api.abrirLink({ link: b.dataset.ytLink }))));
   ligarFalhas(caixa, mostrarShorts);
@@ -175,17 +279,11 @@ async function mostrarShorts() {
     await tentar(() => api.shortsLimpar());
     mostrarShorts();
   });
-  caixa.querySelectorAll('[data-motivo]').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
-  caixa.querySelectorAll('[data-sh-add]').forEach((b) => b.addEventListener('click', () => {
-    const lista = b.closest('.sh-card').querySelector('.sh-letreiros');
-    lista.insertAdjacentHTML('beforeend', linhaLetreiro({ de: 0, ate: 2, texto: '' }));
-  }));
-  if (ocupado) setTimeout(() => estado.tela === 'shorts' && mostrarShorts(), 3000);
 }
 
-// o texto fica com a linha inteira: ao lado dos outros campos, no painel estreito do estúdio, ele
-// caberia em ~10 letras
-const linhaLetreiro = (t) => `<div class="sh-let"><div class="sh-let-tempo"><input inputmode="decimal" step="0.1" min="0" class="sh-de" value="${esc(t.de)}" title="começa (s do vídeo curto)"><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-ate" value="${esc(t.ate)}" title="termina (s do vídeo curto)"><span>s</span><label class="sh-imp" title="Texto de impacto: o único que pode ficar em cima do rosto (um por vídeo curto, até 24 letras)"><input type="checkbox" class="sh-impacto"${t.impacto ? ' checked' : ''}>no rosto</label><button type="button" class="sh-x sh-let-tirar" title="Tirar este letreiro">✕</button></div><input class="sh-txt" value="${esc(t.texto)}" placeholder="texto na tela"></div>`;
+// o texto fica com a coluna que sobra: dividindo o painel estreito do estúdio com os outros campos por
+// igual, ele caberia em ~10 letras
+const linhaLetreiro = (t) => `<div class="sh-let"><input inputmode="decimal" class="sh-de" value="${esc(t.de)}" aria-label="Começa (s do vídeo curto)" title="começa (s do vídeo curto)"><input inputmode="decimal" class="sh-ate" value="${esc(t.ate)}" aria-label="Termina (s do vídeo curto)" title="termina (s do vídeo curto)"><input class="sh-txt" value="${esc(t.texto)}" aria-label="Texto na tela" placeholder="texto na tela"><label class="sh-imp" title="Texto de impacto: o único que pode ficar em cima do rosto (um por vídeo curto, até 24 letras)"><input type="checkbox" class="sh-impacto"${t.impacto ? ' checked' : ''}>no rosto</label><button type="button" class="es-x sh-let-tirar" title="Tirar este letreiro" aria-label="Tirar este letreiro">✕</button></div>`;
 
 function cartaoShort(sh, d) {
   const gerando = d.gerando[sh.id];
@@ -194,39 +292,33 @@ function cartaoShort(sh, d) {
   // sem os pedaços cortados no meio: a conta é do núcleo
   const dur = Math.round((sh.segundos ?? sh.fim - sh.inicio) * 10) / 10;
   return `<article class="sh-card est-${esc(est)}">
-    <div class="sh-previa"><div class="sh-tela">
-      <span class="sh-gancho">${esc(sh.gancho)}</span>
-      ${sh.textos[0] ? `<span class="sh-primeiro">${esc(sh.textos[0].texto)}</span>` : ''}
-      <span class="sh-cta">${esc(sh.cta)}</span>
-    </div></div>
     <div class="sh-corpo">
       <div class="sh-cabeca">
-        <span class="sh-estado">${gerando ? 'gerando' : esc(ESTADO_SHORT[sh.estado] || sh.estado)}</span>
-        <span class="yt-chip">${sh.formato === 'Letreiros' ? 'Letreiros' : 'Corte'}</span>
+        <span class="hj-selo${gerando || sh.estado === 'revisar' ? ' ambar' : ''}">${gerando ? 'gerando' : esc(ESTADO_SHORT[sh.estado] || sh.estado)}</span>
+        <span class="hj-selo preto">${sh.formato === 'Letreiros' ? 'Letreiros' : 'Corte'}</span>
         <span class="mini">${esc(sh.take.nome)} · ${sh.inicio}–${sh.fim} s${sh.removidos?.length ? ` sem ${sh.removidos.length} pedaço(s)` : ''} (${dur} s)${sh.legenda ? ' · legenda' : ''}</span>
-        <button class="sh-x" data-sh="descartar" data-id="${esc(sh.id)}" title="Descartar"${editavel ? '' : ' disabled'}>✕</button>
+        <button type="button" class="es-x" data-sh="descartar" data-id="${esc(sh.id)}" title="Descartar" aria-label="Descartar"${editavel ? '' : ' disabled'}>✕</button>
       </div>
       ${gerando ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…<span class="mini">leva alguns minutos — pode usar o app enquanto isso</span></div>` : ''}
-      ${!gerando ? faixaDeFalha(d.falhas, `short:${sh.id}`, 'A exportação') : ''}
-      ${sh.estado === 'proposta' ? '<div class="frase" style="margin:0">Isto é a <b>proposta em texto</b>. Ajuste se quiser, clique em <b>Aprovar o texto</b> e depois em <b>Exportar o vídeo curto</b>.</div>' : ''}
-      ${sh.estado === 'revisar' && !gerando ? `<div class="frase atencao">${esc(sh.motivo || 'precisa de revisão')}</div>` : ''}
+      ${sh.estado === 'proposta' ? '<div class="ro-nota"><p>Isto é a <b>proposta em texto</b>. Ajuste se quiser, clique em <b>Aprovar o texto</b> e depois em <b>Exportar o vídeo curto</b>.</p></div>' : ''}
+      ${sh.estado === 'revisar' && !gerando ? `<div class="ro-nota es-barrado"><p>${esc(sh.motivo || 'precisa de revisão')}</p></div>` : ''}
+      <label class="sh-campo">Gancho (primeiros 2 s)<input class="sh-in-gancho" value="${esc(sh.gancho)}"${editavel ? '' : ' disabled'}></label>
       <div class="sh-campo sh-aparo"><div>Corte <span class="mini">(segundos do take — apare o começo ou o fim)</span></div>
         <div class="sh-letreiro sh-corte"><input inputmode="decimal" step="0.1" min="0" class="sh-in-inicio" value="${esc(sh.inicio)}"${editavel ? '' : ' disabled'}><span>–</span><input inputmode="decimal" step="0.1" min="0" class="sh-in-fim" value="${esc(sh.fim)}"${editavel ? '' : ' disabled'}><span>s</span><span class="mini">${dur} s de vídeo</span></div></div>
-      <label class="sh-campo">Gancho (primeiros 2 s)<input class="sh-in-gancho" value="${esc(sh.gancho)}"${editavel ? '' : ' disabled'}></label>
       <div class="sh-campo"><div>Letreiros <span class="mini">(segundos do vídeo curto · ficam abaixo do rosto, menos o marcado "no rosto")</span></div>
         <div class="sh-letreiros">${sh.textos.map(linhaLetreiro).join('')}</div>
         ${editavel ? `<button class="btn sutil pequeno" data-sh-add>+ letreiro</button>` : ''}</div>
       <label class="sh-campo">Chamada · vai na legenda do post, não no vídeo<input class="sh-in-cta" value="${esc(sh.cta)}"${editavel ? '' : ' disabled'}></label>
-      ${sh.censurar?.length ? `<div class="sh-censurar">🛡 censurar: ${sh.censurar.map(esc).join(' · ')}</div>` : ''}
+      ${sh.censurar?.length ? `<div class="sh-censurar">censurar: ${sh.censurar.map(esc).join(' · ')}</div>` : ''}
       ${sh.porQue ? `<details class="yt-porque"><summary>Por que esse corte</summary>${esc(sh.porQue)}</details>` : ''}
       ${sh.motion?.length ? `<details class="yt-porque"><summary>Motion · ${sh.motion.length} peça(s) ligadas à fala</summary>${sh.motion.map((m) => `<div class="mini">${esc(m.de)}–${esc(m.ate)} s · <b>${esc(MOTION_NOME[m.tipo] || m.tipo)}</b>${m.frase ? ` · "${esc(m.frase)}"` : ''}</div>`).join('')}</details>` : ''}
-      ${sh.arquivo && sh.estado === 'aprovado' ? '<div class="frase" style="margin:0">Você editou depois de exportar. <b>Exporte de novo</b> para o vídeo ficar igual ao texto.</div>' : ''}
+      ${sh.arquivo && sh.estado === 'aprovado' ? '<div class="ro-nota"><p>Você editou depois de exportar. <b>Exporte de novo</b> para o vídeo ficar igual ao texto.</p></div>' : ''}
       ${sh.noDrive ? '<div class="sh-pronto">★ aprovado — está no Drive, e o Cortes aprende com este</div>' : ''}
       ${sh.estado === 'pronto' ? `<div class="sh-pronto">✓ conferido em ${sh.rodadas} rodada(s) · ${sh.censuras?.length || 0} censura(s) · sem dado legível</div>` : ''}
       ${sh.tipoGancho || sh.virada ? `<div class="sh-estrutura">${sh.tipoGancho ? `<span class="yt-chip">gancho: ${esc(sh.tipoGancho)}</span>` : ''}${sh.virada ? `<span class="yt-chip">virada aos ${esc(sh.virada.segundo)} s</span><span class="mini">${esc(sh.virada.oQue)}</span>` : ''}</div>` : ''}
       <div class="sh-reprovar" hidden>
-        <div class="yt-sobre">Por que não serviu? O Cortes lê isso antes da próxima proposta.</div>
-        <div class="sh-motivos">${d.motivos.map((m) => `<button class="yt-chip" data-motivo="${esc(m)}">${esc(m)}</button>`).join('')}</div>
+        <h3>Por que não serviu? O Cortes lê isso antes da próxima proposta.</h3>
+        <div class="sh-motivos">${d.motivos.map((m) => `<button type="button" class="yt-chip" aria-pressed="false" data-motivo="${esc(m)}">${esc(m)}</button>`).join('')}</div>
         <div class="linha-btn"><input class="sh-porque" placeholder="Com as suas palavras (opcional se marcou um motivo)"><button class="btn pequeno" data-sh="reprovar-ok" data-id="${esc(sh.id)}">Reprovar</button>${sh.estado !== 'proposta' ? `<button class="btn pequeno" data-sh="reprovar-refazer" data-id="${esc(sh.id)}" title="Registra o motivo e recria o mesmo vídeo curto (corte e texto iguais), exportando de novo com a correção">Reprovar e refazer</button>` : ''}<button class="btn sutil pequeno" data-sh="reprovar-nao" data-id="${esc(sh.id)}">Voltar</button></div>
       </div>
       <div class="linha-btn">
@@ -258,6 +350,7 @@ async function acaoShort(acao, id, botao) {
   const card = botao.closest('.sh-card');
   if (acao === 'salvar' || acao === 'aprovar') {
     if (!(await tentar(() => api.shortEditar({ id, campos: camposDoCartao(card) })))) return;
+    if (acao === 'aprovar') estado.aprovouEm = { id, em: performance.now() };
     if (acao === 'aprovar' && !(await tentar(() => api.shortAprovar({ id })))) return;
   }
   if (acao === 'reprovar' || acao === 'reprovar-nao') { card.querySelector('.sh-reprovar').hidden = acao === 'reprovar-nao'; if (acao === 'reprovar') card.querySelector('.sh-porque').focus(); return; }
@@ -286,7 +379,7 @@ async function acaoShort(acao, id, botao) {
   if (acao === 'abrir-drive') return tentar(() => api.abrirLink({ link: botao.dataset.link }));
   // o que vai ao Drive vira aprovado: passa antes pela conferência
   if (acao === 'drive') return abrirConferencia(id);
-  if (acao === 'gerar') return exportarShort(id);
+  if (acao === 'gerar') return acabouDeAprovar(id) ? undefined : exportarShort(id);
   if (estado.tela === 'shorts') mostrarShorts();
 }
 
@@ -301,17 +394,24 @@ async function abrirPlayer(id) {
   const sh = d?.lista.find((x) => x.id === id);
   if (!sh) return;
   abrirDialogo(`<div class="player-sh">
-    <h3>${esc(sh.gancho)} <span class="mini">${esc(sh.formato)}${sh.episodio ? ` · ${esc(sh.episodio)}` : ''}</span></h3>
-    <div class="pl-corpo">
-      <video id="pl-video" src="${videoDoShort(sh)}" controls playsinline></video>
-      <div class="pl-lado"><div class="pl-titulo">Legenda · palavra a palavra</div>${sh.legenda ? LEGENDA_HTML : '<span class="mini">Este vídeo curto está sem legenda.</span>'}</div>
+    <video id="pl-video" src="${videoDoShort(sh)}" controls playsinline></video>
+    <div class="pl-lado">
+      <h2>${esc(sh.gancho || SEM_TITULO)}</h2>
+      <p class="mini">${sh.formato === 'Letreiros' ? 'Letreiros' : 'Corte'}${sh.episodio ? ` · ${esc(nomeEpisodio(sh.episodio))}` : ''}${sh.legenda ? ' · legenda, palavra a palavra' : ''}</p>
+      ${sh.legenda ? LEGENDA_HTML : '<p class="mini">Este vídeo é sem legenda.</p>'}
+      <p class="mini pl-teclas"><kbd>J</kbd> volta · <kbd>K</kbd> pausa · <kbd>L</kbd> avança</p>
+      <div class="dl-pe"><button type="button" class="btn sutil" id="pl-mac">Abrir no player do ${document.documentElement.dataset.so === 'mac' ? 'Mac' : 'computador'}</button><button type="button" class="btn" id="pl-fechar">Fechar</button></div>
     </div>
-    <div class="linha-btn pl-rodape"><span class="mini">J volta · K pausa · L avança</span><span class="pl-espaco"></span>
-      <button class="btn sutil pequeno" id="pl-mac">Abrir no player do computador</button><button class="btn sutil pequeno" id="pl-fechar">Fechar</button></div>
   </div>`);
   const video = $('#pl-video');
   if (sh.legenda) ligarLegenda($('.player-sh'), id, video);
   atalhosDeVideo($('#dialogo'), video);
+  video.addEventListener('error', () => {
+    const aviso = document.createElement('div');
+    aviso.className = 'ms-so-texto pl-sem-video';
+    aviso.innerHTML = '<b>sem o vídeo</b>o arquivo não abriu neste computador';
+    video.replaceWith(aviso);
+  }, { once: true });
   $('#pl-mac').addEventListener('click', () => tentar(() => api.shortAbrir({ id })));
   $('#pl-fechar').addEventListener('click', () => { video.pause(); fecharDialogo(); });
   $('#dialogo').addEventListener('close', () => video.pause(), { once: true });
@@ -354,68 +454,83 @@ function boletimDosReels(b) {
 // VAZIA: um "—" não ensina nada.
 // A coluna é a ESTAÇÃO que o núcleo decide (core/hoje.js), a mesma da tela Hoje: com uma regra própria
 // aqui, o Short barrado pela privacidade apareceria num lugar em cada tela.
+// A que espera pela pessoa vem primeiro e vira cartaz; as outras são fitas.
 const COLUNAS_MESA = [
-  ['Ideias', (x) => x.estacao === 'ideia', 'texto pronto, falta o vídeo', 'Os trechos que a IA sugere aparecem aqui. Use “Fazer vídeos curtos”.'],
-  ['Gerando', (x) => x.estacao === 'gerando', '', 'Nada exportando agora.'],
   ['Para revisar', (x) => x.estacao === 'revisar', 'assista, ajuste se quiser e mande ao Drive', 'Nada esperando você.'],
+  ['Ideias', (x) => x.estacao === 'ideia', 'texto pronto, falta o vídeo', 'Texto que ainda não virou vídeo aparece aqui.'],
+  ['Gerando', (x) => x.estacao === 'gerando', '', 'Nada exportando agora.'],
   ['No Drive', (x) => x.estacao === 'enviado', 'O que sobe para o Drive conta como aprovado, e a IA aprende com ele.', 'Nenhum enviado ainda.'],
 ];
+const SEM_TITULO = 'Vídeo sem título';
 
 const segundos = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const videoDoShort = (sh) => `short://video/${encodeURIComponent(sh.id)}?v=${encodeURIComponent(sh.geradoEm || '')}`;
 
-/** O cartão da mesa: a capa de verdade (um quadro do próprio vídeo), o gancho e o próximo passo. */
-function cartaoMesa(sh, d) {
+/** O cartaz ou o quadro da fita: a capa de verdade (um quadro do próprio vídeo), o gancho e o próximo passo. */
+function cartaoMesa(sh, d, cartaz = false) {
   const gerando = d.gerando[sh.id];
   // sem os pedaços cortados no meio: a conta é do núcleo
   const dur = Math.round((sh.segundos ?? sh.fim - sh.inicio) * 10) / 10;
+  const nome = sh.gancho || SEM_TITULO;
   const capa = sh.arquivo && sh.estado !== 'proposta'
-    ? `<video class="sh-capa" src="${videoDoShort(sh)}#t=1.5" preload="metadata" muted playsinline></video><span class="sh-capa-dur">${dur} s</span>`
-    : `<div class="sh-capa sh-capa-texto"><span>só texto<br>ainda sem vídeo</span></div>`;
+    ? `<video src="${videoDoShort(sh)}#t=1.5" preload="metadata" muted playsinline tabindex="-1"></video>`
+    : '<span class="ms-so-texto"><b>só texto</b>ainda sem vídeo</span>';
+  const botao = (acao, texto, off = false, forte = false) => `<button type="button" class="btn pequeno${forte ? '' : ' sutil'}" data-mini="${acao}" data-id="${esc(sh.id)}"${off ? ' disabled' : ''}>${texto}</button>`;
   let passo = '';
-  if (gerando) passo = `<span class="sh-andando"><i class="pulso"></i>${esc(gerando)}…</span>`;
-  else if (sh.estado === 'proposta') passo = `<button class="btn pequeno" data-mini="aprovar" data-id="${esc(sh.id)}">Aprovar o texto</button>`;
-  else if (['aprovado', 'revisar'].includes(sh.estado)) passo = `<button class="btn pequeno" data-mini="gerar" data-id="${esc(sh.id)}"${d.projeto.instalado ? '' : ' disabled'}>${sh.arquivo ? 'Exportar de novo' : 'Exportar'} →</button>`;
-  else if (sh.estado === 'pronto' && !sh.noDrive) passo = `<button class="btn pequeno" data-mini="conferir" data-id="${esc(sh.id)}">Enviar ao Drive →</button>`;
-  else if (sh.noDrive) passo = '<span class="sh-pronto">★ aprovado</span>';
+  if (gerando) passo = `<span class="ms-andando"><i class="pulso"></i>${esc(gerando)}…</span>`;
+  else if (sh.estado === 'proposta') passo = botao('aprovar', 'Aprovar o texto');
+  else if (['aprovado', 'revisar'].includes(sh.estado)) passo = botao('gerar', `${sh.arquivo ? 'Exportar de novo' : 'Exportar'} →`, !d.projeto.instalado);
+  else if (sh.estado === 'pronto' && !sh.noDrive) passo = botao('conferir', 'Enviar ao Drive →', false, true);
+  else if (sh.noDrive) passo = '<span class="ms-aprovado">★ aprovado</span>';
   const linha = sh.estado === 'pronto' ? `${sh.episodio ? nomeEpisodio(sh.episodio) : 'sem episódio'} · ${dur} s` : sh.estado === 'revisar' ? 'barrado pela privacidade: ajuste o trecho' : `${sh.episodio ? `${nomeEpisodio(sh.episodio)} · ` : ''}${dur} s`;
-  return `<article class="sh-mini est-${esc(gerando ? 'gerando' : sh.estado)}" data-estudio="${esc(sh.id)}" title="Abrir no estúdio">
-    <div class="sh-capa-caixa">${capa}</div>
-    <div class="sh-mini-corpo"><b>${esc(sh.gancho)}</b><span class="mini">${linha}</span><div class="sh-mini-acoes">${passo}</div></div>
+  return `<article class="${cartaz ? 'ms-cartaz' : 'ms-quadro'}${sh.estado === 'revisar' && !gerando ? ' barrado' : ''}" data-estudio="${esc(sh.id)}" tabindex="-1">
+    <button type="button" class="ms-abre" data-id="${esc(sh.id)}" title="Abrir no estúdio" aria-label="Abrir no estúdio: ${esc(nome)}">${capa}</button>
+    <div><h3 title="${esc(nome)}">${esc(nome)}</h3><small>${esc(linha)}</small>${passo}</div>
   </article>`;
 }
 
 function mesaDosShorts(d) {
-  return `<div class="sh-mesa">${COLUNAS_MESA.map(([titulo, filtro, nota, vazia]) => {
+  return COLUNAS_MESA.map(([titulo, filtro, nota, vazia], n) => {
     const lista = d.lista.filter((x) => filtro(x, d));
-    return `<section class="sh-col"><div class="sh-col-tit">${titulo} <span>${lista.length}</span></div>${lista.map((sh) => cartaoMesa(sh, d)).join('') || `<div class="sh-col-vazia">${vazia}</div>`}${nota ? `<p class="mini">${nota}</p>` : ''}</section>`;
-  }).join('')}</div>`;
+    const cartaz = n === 0;
+    const rotulo = `<div class="ms-rotulo"><h2>${titulo} <b>${lista.length}</b></h2>${nota && (!cartaz || lista.length) ? `<p>${nota}</p>` : ''}</div>`;
+    const itens = lista.map((sh) => cartaoMesa(sh, d, cartaz)).join('') || `<p class="ms-nada">${vazia}</p>`;
+    // com muitos esperando, o cartaz encolhe: a parede inteira continua à vista sem virar um corredor
+    return cartaz
+      ? `<section class="ms-mural">${rotulo}<div class="ms-cartazes${lista.length > 5 ? ' muitos' : ''}">${itens}</div></section>`
+      : `<section class="ms-trilho">${rotulo}<div class="ro-fita"><div class="ms-fila" data-fita="${titulo}">${itens}</div></div></section>`;
+  }).join('');
 }
 
+/** O botão de exportar ou enviar nasce onde estava o de aprovar: o 2º clique de um duplo clique não vale. */
+const acabouDeAprovar = (id) => estado.aprovouEm?.id === id && performance.now() - estado.aprovouEm.em <= 700;
+
 function ligarMesa(caixa) {
-  caixa.querySelectorAll('.sh-mini').forEach((c) => c.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+  caixa.querySelectorAll('[data-estudio]').forEach((c) => c.addEventListener('click', (e) => {
+    if (e.target.closest('[data-mini]')) return;
     abrirEstudio(c.dataset.estudio);
   }));
+  // o vídeo exportado pode ter saído do disco: dizer isso, em vez de um quadro mudo
+  caixa.querySelectorAll('.ms-abre video').forEach((v) => v.addEventListener('error', () => {
+    const aviso = document.createElement('span');
+    aviso.className = 'ms-so-texto';
+    aviso.innerHTML = '<b>sem o vídeo</b>o arquivo não abriu neste computador';
+    v.replaceWith(aviso);
+  }, { once: true }));
   caixa.querySelectorAll('[data-mini]').forEach((b) => b.addEventListener('click', async () => {
     const id = b.dataset.id;
-    if (b.dataset.mini === 'aprovar') { if (await tentar(() => api.shortAprovar({ id }))) mostrarShorts(); }
-    if (b.dataset.mini === 'gerar') exportarShort(id);
+    if (b.dataset.mini === 'aprovar') { estado.aprovouEm = { id, em: performance.now() }; if (await tentar(() => api.shortAprovar({ id }))) mostrarShorts(); }
+    if (b.dataset.mini === 'gerar' && !acabouDeAprovar(id)) exportarShort(id);
     if (b.dataset.mini === 'conferir') abrirConferencia(id);
   }));
 }
 
-/** A altura do estúdio: até o pé da janela, menos a barra de aprovar, que cobriria a linha do tempo. */
-function caberEstudio() {
-  const est = document.querySelector('.est');
-  if (!est) return;
-  const barra = $('#barra-acao');
-  // offsetTop, e não getBoundingClientRect: a barra entra deslizando, e a medida pegaria o meio do caminho
-  const pe = barra && barra.offsetHeight ? window.innerHeight - barra.offsetTop + 10 : 14;
-  est.style.height = `${Math.max(520, window.innerHeight - est.getBoundingClientRect().top - pe)}px`;
-}
-
 function abrirEstudio(id) {
+  // de onde a pessoa saiu na mesa, para o "← Mesa" devolver no mesmo lugar
+  const caixa = $('#sh-caixa');
+  if (estado.tela === 'shorts' && caixa?.querySelector('.ro-faixa')) estado.mesaRolagem = { pagina: $('main').scrollTop, fitas: rolagemDasFitas(caixa), id };
+  // a mesa pode estar rolada até outra fileira; o estúdio começa no topo dela.
+  $('main').scrollTop = 0;
   estado.estudioShort = id;
   estado.estudioAssinatura = null;
   estado.estudioPonto = null;
@@ -542,6 +657,7 @@ async function ligarLegenda(raiz, id, video, { paraVideo = (t) => t, doVideo = (
       const tv = paraVideo(escolhida.de);
       if (video && tv !== null) { video.currentTime = tv + 0.01; video.pause(); }
       abrir('corrigir');
+      b.scrollIntoView({ block: 'nearest' });
     }));
   };
   const fechar = () => { editor.hidden = true; escolhida = null; };
@@ -609,13 +725,16 @@ const semPrefixoIpc = (m) => String(m).replace(/^Error invoking remote method '[
 
 /** J volta 2 s, K pausa, L avança 2 s, como nos editores (o player avulso). */
 function atalhosDeVideo(raiz, video) {
-  raiz.addEventListener('keydown', (e) => {
+  const tecla = (e) => {
     if (['INPUT', 'TEXTAREA'].includes(e.target.tagName) || !video) return;
     const k = e.key.toLowerCase();
     if (k === 'k') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
     if (k === 'j') video.currentTime = Math.max(0, video.currentTime - 2);
     if (k === 'l') video.currentTime = Math.min(video.duration || 0, video.currentTime + 2);
-  });
+  };
+  raiz.addEventListener('keydown', tecla);
+  // o diálogo é um só para o app todo: sem tirar, o K tocava também os vídeos já fechados
+  raiz.addEventListener('close', () => raiz.removeEventListener('keydown', tecla), { once: true });
 }
 
 /**
@@ -630,7 +749,7 @@ function janelaDoTempo(l) {
   return { de: Math.max(0, l.corte.inicio - folga), ate: Math.min(total, l.corte.fim + folga), total };
 }
 const PASSOS_DA_REGUA = [1, 2, 5, 10, 15, 30, 60, 120, 300];
-const relogio = (t) => (t >= 60 ? `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}` : String(Math.round(t)));
+const relogio = (t) => { const s = Math.round(t); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : String(s); };
 
 function linhaDoTempoHtml(l) {
   const j = janelaDoTempo(l);
@@ -645,11 +764,13 @@ function linhaDoTempoHtml(l) {
   const marcas = [];
   for (let t = Math.ceil(j.de / passo) * passo; t <= j.ate; t += passo) marcas.push(`<span class="et-marca" style="left:${pc(t)}%">${relogio(t)}</span>`);
   const dur = l.corte.segundos;
-  const linha = (rotulo, conteudo, ir = '') => `<div class="et-linha"><div class="et-rot">${rotulo}</div><div class="et-pista${ir ? ' et-vai' : ''}">${conteudo}<i class="et-cabeca"></i></div></div>`;
+  const linha = (rotulo, conteudo, ir = '') => `<div class="et-linha${rotulo === 'Take' ? ' et-take' : ''}"><div class="et-rot">${rotulo}</div><div class="et-pista${ir ? ' et-vai' : ''}">${conteudo}<i class="et-cabeca"></i></div></div>`;
   const removidos = l.corte.removidos.map((r, i) => (visivel(r.de, r.ate) ? `<div class="et-removido" style="left:${pc(r.de)}%;width:${pc(r.ate) - pc(r.de)}%" title="Cortado fora: ${r.de}–${r.ate} s do take"><button data-restaurar="${i}" title="Devolver este pedaço">↺</button></div>` : '')).join('');
   return `<div class="et" data-de="${j.de}" data-ate="${j.ate}" data-total="${j.total}">
-    <div class="et-linha et-regua-linha"><div class="et-rot et-zoom"><button class="link" data-zoom="${estado.estudioZoom === 'take' ? 'corte' : 'take'}">${estado.estudioZoom === 'take' ? 'zoom no corte' : `take inteiro (${relogio(j.total)})`}</button></div><div class="et-pista et-regua" title="Clique para ir ao ponto · arraste para marcar um trecho (ou I e O)">${marcas.join('')}<i class="et-sel" hidden></i><i class="et-cabeca"></i></div></div>
-    <div class="et-acoes" hidden><span class="et-acoes-txt"></span><button class="btn pequeno" data-sel="cortar">✂ Cortar fora <span class="mini">⌫</span></button><button class="btn sutil pequeno" data-sel="pedido">Usar no pedido</button><button class="btn sutil pequeno" data-sel="fechar">✕ <span class="mini">Esc</span></button></div>
+    <div class="et-barra"><p>${MAC ? ATALHOS : ATALHOS.replace('⌘Z', 'Ctrl+Z')}</p>
+      <div class="et-acoes" hidden><span class="et-acoes-txt"></span><button type="button" class="btn sutil pequeno" data-sel="cortar">✂ Cortar fora ⌫</button><button type="button" class="btn sutil pequeno" data-sel="pedido">Usar no pedido</button><button type="button" class="btn sutil pequeno" data-sel="fechar">✕ Esc</button></div>
+      <button type="button" class="btn sutil pequeno" data-zoom="${estado.estudioZoom === 'take' ? 'corte' : 'take'}">${estado.estudioZoom === 'take' ? 'zoom no corte' : `take inteiro (${relogio(j.total)})`}</button></div>
+    <div class="et-linha et-regua-linha"><div class="et-rot"></div><div class="et-pista et-regua" title="Clique para ir ao ponto · arraste para marcar um trecho (ou I e O)">${marcas.join('')}<i class="et-sel" hidden></i><i class="et-cabeca"></i></div></div>
     ${linha('Take', `${l.momentos.map((m) => caixa(m.de, m.ate, 'et-momento', `${m.de}–${m.ate} · ${m.o_que || ''}`)).join('')}
       <div class="et-corte" style="left:${pc(l.corte.inicio)}%;width:${pc(l.corte.fim) - pc(l.corte.inicio)}%"><i class="et-alca" data-alca="inicio" title="Arraste para aparar o começo"></i><i class="et-alca" data-alca="fim" title="Arraste para aparar o fim (pode passar da borda: a janela acompanha)"></i></div>${removidos}`)}
     ${linha('Textos', `${l.gancho ? caixa(noTake(0), noTake(Math.min(2.5, dur)), 'et-item et-gancho', l.gancho, `gancho: ${l.gancho}`, ' data-ir="texto" data-foco="gancho"') : ''}${l.textos.map((t, i) => caixa(noTake(t.de), noTake(t.ate), `et-item${t.impacto ? ' et-impacto' : ''}`, t.texto, `${t.de}–${t.ate} s · ${t.texto}`, ` data-ir="texto" data-foco="${i}"`)).join('')}`, 'texto')}
@@ -722,8 +843,19 @@ function ligarLinhaDoTempo(raiz, sh, video, l, partesVideo) {
       corte.style.width = `${Math.min(100, pc(b)) - Math.max(0, pc(a))}%`;
       corte.dataset.dica = `${a.toFixed(1)}–${b.toFixed(1)} s · ${(b - a).toFixed(1)} s`;
     };
-    const soltar = async () => {
+    const limparArraste = () => {
       alca.removeEventListener('pointermove', andar);
+      alca.removeEventListener('pointerup', soltar);
+      alca.removeEventListener('pointercancel', cancelar);
+      delete corte.dataset.dica;
+    };
+    const cancelar = () => {
+      limparArraste();
+      corte.style.left = `${Math.max(0, pc(inicio))}%`;
+      corte.style.width = `${Math.min(100, pc(fim)) - Math.max(0, pc(inicio))}%`;
+    };
+    const soltar = async () => {
+      limparArraste();
       if (t === (alca.dataset.alca === 'inicio' ? inicio : fim)) return;
       const avisos = await tentar(() => api.shortAparar({ id, [alca.dataset.alca]: t }));
       if (avisos?.length) erro(avisos.join(' · '));
@@ -731,6 +863,7 @@ function ligarLinhaDoTempo(raiz, sh, video, l, partesVideo) {
     };
     alca.addEventListener('pointermove', andar);
     alca.addEventListener('pointerup', soltar, { once: true });
+    alca.addEventListener('pointercancel', cancelar, { once: true });
   }));
   // devolver um pedaço cortado
   et.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', async (e) => {
@@ -768,7 +901,7 @@ function ligarLinhaDoTempo(raiz, sh, video, l, partesVideo) {
   const marcar = (a, b) => {
     const de = um(Math.max(inicio, Math.min(a, b)));
     const ate = um(Math.min(fim, Math.max(a, b)));
-    if (ate - de < 0.3) { fecharSel(); erro('Marque um trecho dentro do corte (a moldura azul).'); return; }
+    if (ate - de < 0.3) { fecharSel(); erro('Marque um trecho dentro do corte (a moldura branca).'); return; }
     marcado = { de, ate };
     desenharSel(de, ate);
     acoes.hidden = false;
@@ -823,7 +956,7 @@ function desenharAlvo(raiz) {
   if (!alvo) return;
   const p = estado.estudioPonto;
   const t = estado.estudioTrecho;
-  alvo.innerHTML = `${p ? `<span class="yt-chip">① ${segundos(p.t)} · no vídeo <button data-tirar="ponto">✕</button></span>` : ''}${t ? `<span class="yt-chip">trecho ${t.de}–${t.ate} s <button data-tirar="trecho">✕</button></span>` : ''}`;
+  alvo.innerHTML = `${p ? `<span class="hj-selo ambar">① ${segundos(p.t)} · no vídeo <button type="button" data-tirar="ponto" aria-label="Tirar o ponto">✕</button></span>` : ''}${t ? `<span class="hj-selo">trecho ${t.de}–${t.ate} s <button type="button" data-tirar="trecho" aria-label="Tirar o trecho">✕</button></span>` : ''}`;
   alvo.querySelectorAll('[data-tirar]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.tirar === 'ponto') { estado.estudioPonto = null; raiz.querySelector('#est-ponto').hidden = true; } else { estado.estudioTrecho = null; }
     desenharAlvo(raiz);
@@ -834,12 +967,21 @@ const ABAS_ESTUDIO = [['legenda', 'Legenda'], ['texto', 'Texto'], ['motion', 'Mo
 const SUGESTOES_CORTES = ['Terminar no fim da fala', 'Tirar as pausas e as gaguejadas', 'Gancho mais forte', 'Encurtar para 30 s', 'Letreiro mais curto'];
 const ATALHOS = 'espaço toca · ←→ 0,1 s (⇧ 1 s) · J K L · I O marcam · ⌫ corta · ⌘Z desfaz';
 
+/** O estúdio ocupa do ponto onde começa até a barra de baixo, que muda de altura com o texto dela. */
+function caberEstudio() {
+  const r = $('.est');
+  if (!r) return;
+  const barra = $('#barra-acao');
+  const topo = r.getBoundingClientRect().top + $('main').scrollTop;
+  r.style.height = `${Math.max(430, window.innerHeight - topo - (barra && !barra.hidden ? barra.offsetHeight : 0))}px`;
+}
+
 async function mostrarEstudio(d, caixa) {
   const sh = d.lista.find((x) => x.id === estado.estudioShort);
   const gerando = d.gerando[sh.id];
   // a mesa se atualiza sozinha a cada 3 s enquanto algo trabalha; o estúdio só redesenha se ESTE
   // Short mudou, senão o vídeo voltaria ao começo e o pedido digitado sumiria
-  const assinatura = JSON.stringify([sh, gerando || null]);
+  const assinatura = JSON.stringify([sh, gerando || null, d.falhas?.[`short:${sh.id}`] || null]);
   if (assinatura === estado.estudioAssinatura && caixa.querySelector('.est')) return;
   estado.estudioAssinatura = assinatura;
   const anterior = estado.estudioTocador;
@@ -875,52 +1017,50 @@ async function mostrarEstudio(d, caixa) {
   // o estúdio fica com a tela toda: o título e as abas se recolhem; o "← Mesa" traz de volta
   $('#tela-shorts')?.classList.add('foco-estudio');
   caixa.innerHTML = `<div class="est" tabindex="-1">
-    ${passosDaRevisao(sh, gerando)}
     <div class="est-topo">
       <button class="btn sutil pequeno" id="est-voltar">${estado.voltarPara === 'hoje' ? '← Hoje' : '← Mesa'}</button>
-      <h3>${esc(sh.gancho)}</h3>
-      <span class="mini">${sh.formato === 'Letreiros' ? 'Letreiros' : 'Corte'} · ${sh.episodio ? `${esc(sh.episodio)} · ` : ''}${um(l.corte.segundos)} s · ${gerando ? `<i class="pulso"></i> ${esc(gerando)}…` : esc(ESTADO_SHORT[sh.estado] || sh.estado)}</span>
-      <span class="pl-espaco"></span>
-      <button class="btn sutil pequeno" data-est="desfazer"${sh.passos && !ocupado ? '' : ' disabled'} title="Desfaz a última mudança (⌘Z)">↶ Desfazer</button>
+      <div class="est-qual"><h1 title="${esc(sh.gancho || SEM_TITULO)}">${esc(sh.gancho || SEM_TITULO)}</h1>
+      <p>${sh.formato === 'Letreiros' ? 'Letreiros' : 'Corte'} · ${sh.episodio ? `${esc(sh.episodio)} · ` : ''}${um(l.corte.segundos)} s · ${gerando ? `<i class="pulso"></i> ${esc(gerando)}…` : esc(ESTADO_SHORT[sh.estado] || sh.estado)}</p></div>
+      ${passosDaRevisao(sh, gerando)}
+      <div class="est-acoes">
+      <button class="btn sutil pequeno" data-est="desfazer"${sh.passos && !ocupado ? '' : ' disabled'} title="Desfaz a última mudança (${MAC ? '⌘Z' : 'Ctrl+Z'})"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5.5 2 2.5 5l3 3M3 5h6.200a4.300 4.300 0 0 1 0 8.600H5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg> Desfazer</button>
       ${sh.estado === 'pronto' && !gerando ? '<button class="btn sutil pequeno" data-est="conferir" title="Um quadro a cada 2,5 s e as regras, antes de enviar">Conferir quadros</button>' : ''}
       ${noDrive ? '<button class="btn sutil pequeno" data-est="abrir-drive">Drive ↗</button>' : ''}
       ${sh.estado !== 'proposta' ? `<button class="btn sutil pequeno" data-est="gerar"${ocupado || !d.projeto.instalado ? ' disabled' : ''} title="Gera o MP4 sem enviar">Só exportar</button>` : ''}
       ${enviarHtml}
+      </div>
     </div>
     ${faixaDeFalha(d.falhas, `short:${sh.id}`, 'A exportação')}
-    ${l.avisos.length ? `<div class="frase atencao est-avisos">${l.avisos.map(esc).join(' · ')}</div>` : ''}
+    ${l.avisos.length ? `<p class="est-avisos">${l.avisos.map(esc).join(' · ')}</p>` : ''}
     <div class="est-corpo">
       <aside class="est-cortes">
-        <div class="est-tit">Pedir · Cortes e Motion</div>
+        <h2>Pedir · Cortes e Motion</h2>
         <div class="est-conversa" id="est-conversa">${conversa.length ? conversa.map((c) => `<div class="est-msg ${esc(c.quem)}"><b>${quem[c.quem] || esc(c.quem)}${c.ponto ? ` · no ponto ① (${segundos(c.ponto.t)})` : ''}${c.trecho ? ` · trecho ${c.trecho.de}–${c.trecho.ate} s` : ''}</b>${esc(c.texto)}</div>`).join('') : '<div class="mini">Peça com as suas palavras. Para mostrar onde, aponte no vídeo ou marque um trecho na régua.<br><br><b>Cortes</b>: corte, gancho, letreiros, tirar pedaços.<br><b>✦ Motion</b>: uma animação no ponto ou no trecho marcado.</div>'}</div>
-        <div class="est-chips">${SUGESTOES_CORTES.map((x) => `<button class="yt-chip" data-sugestao="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+        <div class="est-chips">${SUGESTOES_CORTES.map((x) => `<button type="button" class="btn sutil pequeno" data-sugestao="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         <div id="est-alvo" class="est-alvo"></div>
-        <textarea id="est-pedido" rows="2" placeholder="O que mudar? Ex.: tira a parte em que eu gaguejo · põe o cartão do perfil aqui">${esc(pedidoAntes)}</textarea>
+        <textarea id="est-pedido" rows="2" aria-label="O que mudar" placeholder="O que mudar? Ex.: tira a parte em que eu gaguejo · põe o cartão do perfil aqui">${esc(pedidoAntes)}</textarea>
         <div class="linha-btn est-pedir">
           <button class="btn sutil pequeno" id="est-apontar"${modo === 'nenhum' ? ' disabled' : ''}>Apontar</button>
-          <span class="pl-espaco"></span>
           <button class="btn sutil pequeno" id="est-motion"${ocupado || sh.estado === 'proposta' ? ' disabled' : ''} title="O agente Motion põe uma peça no ponto ou no trecho marcado; as outras ficam">✦ Motion</button>
-          <button class="btn pequeno" id="est-enviar"${ocupado ? ' disabled' : ''}>Pedir ao Cortes</button>
+          <button class="btn sutil pequeno" id="est-enviar"${ocupado ? ' disabled' : ''}>Pedir ao Cortes</button>
         </div>
       </aside>
       <div class="est-meio">
         <div class="est-video-caixa">
-          ${modo === 'previa' ? `<iframe id="est-previa" src="short://previa/index.html?v=${pv.versao}" title="Prévia do vídeo curto"></iframe>` : modo === 'exportado' ? `<video id="est-video" src="${videoDoShort(sh)}" controls playsinline></video>` : `<div class="est-sem-video">${preparando ? `<span><i class="pulso"></i> preparando a prévia<br><span class="mini">${esc(gerando.replace(/^Prévia: /, ''))}…</span></span>` : pv?.erro ? `<span class="mini">${esc(pv.erro)}</span>` : sh.estado === 'proposta' ? 'só texto<br><span class="mini">aprove o texto para ver a prévia</span>' : 'sem prévia ainda'}</div>`}
+          ${modo === 'previa' ? `<iframe id="est-previa" src="short://previa/index.html?v=${pv.versao}" title="Prévia do vídeo curto"></iframe>` : modo === 'exportado' ? `<video id="est-video" src="${videoDoShort(sh)}" controls playsinline></video>` : `<div class="est-sem-video">${preparando ? `<span>${pet('trabalhando')}preparando a prévia<br><span class="mini">${esc(gerando.replace(/^Prévia: /, ''))}…</span></span>` : pv?.erro ? `<span class="mini">${esc(pv.erro)}</span>` : sh.estado === 'proposta' ? 'só texto<br><span class="mini">aprove o texto para ver a prévia</span>' : 'sem prévia ainda'}</div>`}
           <div class="est-mira" hidden></div>
           <i class="est-ponto" id="est-ponto" hidden>1</i>
         </div>
         <div class="est-modos">
-          ${pv?.pronta ? `<button class="yt-aba${modo === 'previa' ? ' on' : ''}" data-modo="previa" title="O vídeo curto como vai sair, desenhado na hora pelo mesmo código do render">Prévia</button>` : ''}${temVideo ? `<button class="yt-aba${modo === 'exportado' ? ' on' : ''}" data-modo="exportado" title="O MP4 da última exportação">Exportado</button>` : ''}
-          ${modo === 'previa' && !pv.conferido ? '<span class="mini" title="O borrão aparece na prévia depois que a privacidade confere aquele segundo do take (na 1ª exportação)">borrão: confere na exportação</span>' : ''}
-          ${velho ? '<span class="mini est-velho-mini">vídeo de antes das mudanças</span>' : ''}
+          ${pv?.pronta ? `<button type="button" class="btn pequeno${modo === 'previa' ? '' : ' preto'}" aria-pressed="${modo === 'previa'}" data-modo="previa" title="O vídeo curto como vai sair, desenhado na hora pelo mesmo código do render">Prévia</button>` : ''}${temVideo ? `<button type="button" class="btn pequeno${modo === 'exportado' ? '' : ' preto'}" aria-pressed="${modo === 'exportado'}" data-modo="exportado" title="O MP4 da última exportação">Exportado</button>` : ''}
         </div>
       </div>
       <aside class="est-painel">
-        <div class="est-abas">${ABAS_ESTUDIO.map(([k, rot]) => `<button class="yt-aba${k === aba ? ' on' : ''}" data-est-aba="${k}">${rot}${k === 'censuras' && sh.censuras?.length ? ` · ${sh.censuras.length}` : ''}${k === 'motion' && sh.motion?.length ? ` · ${sh.motion.length}` : ''}</button>`).join('')}</div>
+        <div class="est-abas">${ABAS_ESTUDIO.map(([k, rot]) => `<button type="button" class="${k === aba ? 'on' : ''}" aria-pressed="${k === aba}" data-est-aba="${k}">${rot}${k === 'censuras' && sh.censuras?.length ? ` · ${sh.censuras.length}` : ''}${k === 'motion' && sh.motion?.length ? ` · ${sh.motion.length}` : ''}</button>`).join('')}${modo === 'previa' && !pv.conferido ? '<span class="est-recado" title="O borrão aparece na prévia depois que a privacidade confere aquele segundo do take (na 1ª exportação)">borrão: confere na exportação</span>' : ''}${velho ? '<span class="est-recado">vídeo de antes das mudanças</span>' : ''}</div>
         <div class="est-aba-corpo" id="est-aba"></div>
       </aside>
     </div>
-    <div class="est-tempo">${linhaDoTempoHtml(l)}<div class="mini et-atalhos">${ATALHOS}</div></div>
+    <div class="est-tempo">${linhaDoTempoHtml(l)}</div>
   </div>`;
 
   const raiz = caixa.querySelector('.est');
@@ -947,7 +1087,7 @@ async function mostrarEstudio(d, caixa) {
     mostrarShorts();
   });
   barraDoEstudio(sh, d, gerando, caixa);
-  caberEstudio();
+  caberEstudio(); // agora com a barra de baixo no lugar
   const tempo = ligarLinhaDoTempo(raiz, sh, video, l, partesVideo);
   desenharAlvo(raiz);
   ligarFalhas(raiz, mostrarShorts);
@@ -982,7 +1122,7 @@ async function mostrarEstudio(d, caixa) {
     corpo.innerHTML = cartaoShort(sh, d);
     const card = corpo.querySelector('.sh-card');
     corpo.querySelectorAll('[data-sh]').forEach((b) => b.addEventListener('click', () => acaoShort(b.dataset.sh, b.dataset.id, b)));
-    corpo.querySelectorAll('[data-motivo]').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
+    corpo.querySelectorAll('[data-motivo]').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-pressed', b.classList.toggle('on'))));
     const lista = card.querySelector('.sh-letreiros');
     card.addEventListener('input', atualizarPrevia);
     // salva sozinho ao sair do campo. O corte vai pelo aparo, que leva os letreiros junto
@@ -1024,9 +1164,10 @@ async function mostrarEstudio(d, caixa) {
   } else if (aba === 'motion') {
     const ms = sh.motion || [];
     const fazendo = gerando && gerando.startsWith('Motion');
-    corpo.innerHTML = `${fazendo ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…<span class="mini">leva de 1 a 3 minutos</span></div>` : ''}
-      ${ms.length ? ms.map((m, i) => `<div class="est-mo${String(foco) === String(i) ? ' foco' : ''}"><div><b>${esc(MOTION_NOME[m.tipo] || m.tipo)}</b> <span class="mini">${esc(m.de)}–${esc(m.ate)} s</span>${m.frase ? `<div class="mini">"${esc(m.frase)}"</div>` : ''}</div><span class="pl-espaco"></span><button class="btn sutil pequeno" data-mo-ir="${i}">Ir</button><button class="btn sutil pequeno" data-mo-tirar="${i}"${ocupado ? ' disabled' : ''}>Tirar</button></div>`).join('') : '<div class="mini">Nenhuma peça de motion ainda.</div>'}
-      <div class="frase"><div><b>Uma peça num ponto:</b> aponte no vídeo (ou marque o trecho na régua), escreva o que quer à esquerda (ex.: "cartão do perfil saindo do celular") e clique em <b>✦ Motion</b>. As outras peças ficam.</div></div>
+    // o gorro só entra aqui: é o único lugar do app em que a animação é o trabalho
+    corpo.innerHTML = `<div class="es-gorro">${pet('de-gorro')}<p><b>Uma peça num ponto:</b> aponte no vídeo (ou marque o trecho na régua), escreva o que quer à esquerda (ex.: “cartão do perfil saindo do celular”) e clique em <b>✦ Motion</b>. As outras peças ficam.</p></div>
+      ${fazendo ? `<div class="sh-andando"><i class="pulso"></i>${esc(gerando)}…<span class="mini">leva de 1 a 3 minutos</span></div>` : ''}
+      ${ms.length ? ms.map((m, i) => `<div class="est-mo${String(foco) === String(i) ? ' foco' : ''}"><p><span class="hj-selo ambar">${esc(MOTION_NOME[m.tipo] || m.tipo)}</span> ${esc(m.de)}–${esc(m.ate)} s${m.frase ? ` <q>${esc(m.frase)}</q>` : ''}</p><button class="btn sutil pequeno" data-mo-ir="${i}">Ir</button><button class="btn sutil pequeno" data-mo-tirar="${i}"${ocupado ? ' disabled' : ''}>Tirar</button></div>`).join('') : '<div class="mini">Nenhuma peça de motion ainda.</div>'}
       <div class="linha-btn"><button class="btn sutil pequeno" id="est-mo-todo"${ocupado || sh.estado === 'proposta' ? ' disabled' : ''} title="O agente lê a fala inteira e escreve o motion do vídeo curto todo, do zero">${ms.length ? 'Refazer o motion todo' : 'Propor o motion todo'}</button></div>`;
     corpo.querySelectorAll('[data-mo-ir]').forEach((b) => b.addEventListener('click', () => {
       const v = paraVideo(ms[Number(b.dataset.moIr)].de);
@@ -1122,6 +1263,7 @@ async function mostrarEstudio(d, caixa) {
   const desfazer = async () => { if (await tentar(() => api.shortDesfazer({ id: sh.id }))) redesenhar(); };
   raiz.querySelectorAll('[data-est]').forEach((b) => b.addEventListener('click', async () => {
     const a = b.dataset.est;
+    if (['gerar', 'enviar'].includes(a) && acabouDeAprovar(sh.id)) return;
     if (a === 'gerar') return exportarShort(sh.id);
     if (a === 'desfazer') return desfazer();
     if (a === 'enviar') {
@@ -1133,7 +1275,7 @@ async function mostrarEstudio(d, caixa) {
       if (estado.tela === 'shorts') redesenhar();
       return;
     }
-    if (a === 'aprovar') { if (await tentar(() => api.shortAprovar({ id: sh.id }))) redesenhar(); return; }
+    if (a === 'aprovar') { estado.aprovouEm = { id: sh.id, em: performance.now() }; if (await tentar(() => api.shortAprovar({ id: sh.id }))) redesenhar(); return; }
     if (a === 'conferir') return abrirConferencia(sh.id);
     if (a === 'abrir-drive') return tentar(() => api.abrirLink({ link: sh.drive.link }));
   }));
@@ -1158,7 +1300,7 @@ async function mostrarEstudio(d, caixa) {
   };
   const noTeclado = (e) => {
     if (!raiz.isConnected) return document.removeEventListener('keydown', noTeclado);
-    if ($('#dialogo')?.open) return;
+    if (estado.tela !== 'shorts' || $('#dialogo')?.open || $('#paleta')?.open) return;
     // ⌘Z vale até com o foco num campo, desde que o campo não tenha o que desfazer dele mesmo
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) { e.preventDefault(); desfazer(); return; }
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1175,42 +1317,156 @@ async function mostrarEstudio(d, caixa) {
   if (foco === null || aba !== 'texto') raiz.focus();
 }
 
+// o Olho vê até 40 por vez (material.olhar): o botão não promete mais que isso
+const textoAssistir = (n) => (n > 40 ? `Assistir 40 dos ${n} novos` : n === 1 ? 'Assistir o vídeo novo' : `Assistir os ${n} novos`);
+const nomeDaPasta = (caminho) => String(caminho).split(' / ').pop();
+
+/**
+ * As pastas da vez: a pessoa anda pelo Drive aqui dentro, marca uma ou mais, e só elas são
+ * lidas, assistidas e cortadas. Cada nível é uma pergunta só ao Drive.
+ */
+async function abrirPastas() {
+  const d = await tentar(() => api.shorts());
+  if (!d) return;
+  let salvas = d.material.pastas;
+  let material = d.material;
+  const marcadas = new Map(salvas.map((p) => [p.id, p.caminho]));
+  let trilha = estado.pastasTrilha || [];
+  let lendo = 0;
+  let ocupado = false;
+  abrirDialogo(`<div class="tk-escolher">
+    <div class="dl-topo"><h2>Quais pastas agora?</h2><p>Marque uma ou mais. O app só lê o que está dentro delas.</p><button type="button" class="btn sutil" id="ps-fechar">Fechar</button></div>
+    <div class="tk-corpo"><div class="tk-lista"><nav class="ps-trilha" id="ps-trilha" aria-label="Onde você está no Drive"></nav><div id="ps-lista" aria-live="polite"></div></div><aside class="tk-lado" id="ps-lado"></aside></div>
+  </div>`);
+  const folha = $('#ps-lista').closest('.tk-escolher');
+  const minha = () => folha.isConnected && $('#dialogo').open;
+  $('#ps-fechar').addEventListener('click', fecharDialogo);
+  const igual = () => marcadas.size === salvas.length && salvas.every((p) => marcadas.has(p.id));
+  const coberta = (caminho) => [...marcadas.values()].some((c) => String(caminho).startsWith(`${c} / `));
+
+  const lado = () => {
+    const falta = material.videos - material.catalogados;
+    $('#ps-lado').innerHTML = `<h3>${marcadas.size ? `${marcadas.size} pasta${marcadas.size > 1 ? 's' : ''} da vez` : 'Nenhuma pasta marcada'}</h3>
+      ${marcadas.size ? `<ul class="ps-marcadas">${[...marcadas].map(([id, c]) => `<li title="${esc(c)}"><span>${esc(nomeDaPasta(c))}</span><button type="button" class="es-x" data-ps-tirar="${esc(id)}" aria-label="Tirar ${esc(nomeDaPasta(c))}"${ocupado ? ' disabled' : ''}>✕</button></li>`).join('')}</ul>` : '<p>Abra uma pasta para ver o que tem dentro, ou marque direto.</p>'}
+      ${!igual() || !marcadas.size ? `<div class="tk-acao"><button type="button" class="btn" id="ps-usar"${ocupado || !marcadas.size ? ' disabled' : ''}>${ocupado ? 'lendo as pastas…' : 'Usar estas pastas'}</button></div>`
+    : `<p>${material.videos ? `A IA já assistiu ${material.catalogados} de ${material.videos} vídeo${material.videos === 1 ? '' : 's'}.` : 'Não há vídeo nessas pastas.'}</p>
+      ${falta ? `<button type="button" class="btn sutil" id="ps-olho"${d.olho ? ' disabled' : ''}>${textoAssistir(falta)}</button>` : ''}
+      ${material.catalogados ? `<label for="ps-pedido">O que você quer delas? (opcional)</label><textarea id="ps-pedido" rows="2" placeholder="Ex.: só a parte em que a caixa é aberta"></textarea>
+      <button type="button" class="btn sutil" id="ps-video">Escolher um vídeo</button>
+      <div class="tk-acao"><select id="ps-quantos" aria-label="Quantos vídeos curtos"><option value="">1 a 3</option><option value="1">1 vídeo curto</option><option value="2">2 vídeos curtos</option><option value="3">3 vídeos curtos</option></select><button type="button" class="btn" id="ps-fazer"${d.cortesRodando ? ' disabled' : ''}>Fazer vídeos curtos</button></div>` : ''}`}`;
+    $$('[data-ps-tirar]').forEach((b) => b.addEventListener('click', () => { marcadas.delete(b.dataset.psTirar); lista(); lado(); }));
+    $('#ps-usar')?.addEventListener('click', async () => {
+      ocupado = true; lado(); lista();
+      const r = await tentar(() => api.drivePastasEscolher({ ids: [...marcadas.keys()] }));
+      const novo = r && await tentar(() => api.shorts());
+      ocupado = false;
+      if (estado.tela === 'shorts' && r) mostrarShorts();
+      if (!minha()) return;
+      if (novo) { material = novo.material; salvas = material.pastas; marcadas.clear(); salvas.forEach((p) => marcadas.set(p.id, p.caminho)); }
+      lista(); lado();
+    });
+    $('#ps-olho')?.addEventListener('click', async () => {
+      fecharDialogo();
+      const p = api.canalOlho();
+      setTimeout(mostrarShorts, 300);
+      await tentar(() => p);
+      if (estado.tela === 'shorts') mostrarShorts();
+    });
+    $('#ps-video')?.addEventListener('click', () => { fecharDialogo(); abrirEscolherTake(); });
+    $('#ps-fazer')?.addEventListener('click', async () => {
+      const pedido = $('#ps-pedido').value.trim() || undefined;
+      const quantos = Number($('#ps-quantos').value) || undefined;
+      fecharDialogo();
+      const p = api.canalRodar({ agente: 'cortes', pedido, quantos });
+      setTimeout(mostrarShorts, 300);
+      const r = await tentar(() => p);
+      if (r?.vazio) erro(r.motivo);
+      if (estado.tela === 'shorts') mostrarShorts();
+    });
+  };
+
+  let pastas = null;
+  const lista = () => {
+    $('#ps-trilha').innerHTML = [{ nome: 'Drive' }, ...trilha].map((p, i, t) => (i === t.length - 1 ? `<b aria-current="page">${esc(p.nome)}</b>` : `<button type="button" data-ps-nivel="${i}">${esc(p.nome)}</button><span aria-hidden="true">›</span>`)).join('');
+    $$('[data-ps-nivel]').forEach((b) => b.addEventListener('click', () => abrir(trilha.slice(0, Number(b.dataset.psNivel)))));
+    if (!pastas) return;
+    $('#ps-lista').innerHTML = pastas.length ? `<ul class="ps-pastas">${pastas.map((p, i) => {
+      const dentro = coberta(p.caminho);
+      return `<li class="${marcadas.has(p.id) || dentro ? 'on' : ''}"><label><input type="checkbox" data-ps="${i}"${marcadas.has(p.id) || dentro ? ' checked' : ''}${dentro || ocupado ? ' disabled' : ''}><span><b>${esc(p.nome)}</b><small>${dentro ? 'já vai junto com a pasta de cima' : p.videos ? `${p.videos} vídeo${p.videos > 1 ? 's' : ''} · ${p.assistidos === p.videos ? 'todos assistidos' : `${p.assistidos} assistido${p.assistidos === 1 ? '' : 's'}`}` : 'sem vídeo na última leitura'}</small></span></label><button type="button" class="btn sutil pequeno" data-ps-abrir="${i}" aria-label="Abrir ${esc(p.nome)}">Abrir ›</button></li>`;
+    }).join('')}</ul>` : '<p class="ms-nada">Não há pastas aqui dentro.</p>';
+    $$('[data-ps]').forEach((c) => c.addEventListener('change', () => {
+      const p = pastas[Number(c.dataset.ps)];
+      if (c.checked) {
+        // a de cima cobre as de dentro: uma só na lista
+        for (const [id, caminho] of marcadas) if (caminho.startsWith(`${p.caminho} / `)) marcadas.delete(id);
+        marcadas.set(p.id, p.caminho);
+      } else marcadas.delete(p.id);
+      c.closest('li').classList.toggle('on', c.checked);
+      lado();
+    }));
+    $$('[data-ps-abrir]').forEach((b) => b.addEventListener('click', () => { const p = pastas[Number(b.dataset.psAbrir)]; abrir([...trilha, { id: p.id, nome: p.nome }]); }));
+  };
+  async function abrir(nova) {
+    const vez = ++lendo;
+    trilha = nova;
+    pastas = null;
+    lista();
+    $('#ps-lista').innerHTML = '<p class="ms-nada">lendo esta pasta no Drive…</p>';
+    let r;
+    try { r = await api.drivePastas({ id: nova.at(-1)?.id }); } catch (e) {
+      if (vez !== lendo || !minha()) return;
+      $('#ps-lista').innerHTML = `<div class="ro-falha" role="alert"><div><b>!</b><p>${esc(semPrefixoIpc(e.message))}</p><button type="button" class="btn pequeno" id="ps-de-novo">Tentar de novo</button></div></div>`;
+      $('#ps-de-novo').addEventListener('click', () => abrir(trilha));
+      return;
+    }
+    if (vez !== lendo || !minha()) return;
+    estado.pastasTrilha = trilha;
+    pastas = r;
+    lista();
+  }
+  lado();
+  abrir(trilha);
+}
+
 /**
  * Escolher o vídeo que vira Short. A lista do material do Drive, por episódio, com a miniatura; a
  * pessoa escolhe um, diz o que quer dele (opcional) e o Cortes propõe só dali.
  */
 async function abrirEscolherTake() {
-  const lista = await tentar(() => api.shortsTakes());
+  const [lista, mesa] = await Promise.all([tentar(() => api.shortsTakes()), api.shorts().catch(() => null)]);
   if (!lista) return;
-  if (!lista.length) { ir('shorts'); return erro('Nenhum vídeo lido ainda. Aqui na tela Vídeos curtos, clique em “Ler o Drive”.'); }
+  if (mesa && !mesa.material.pastas.length) return abrirPastas();
   const grupos = {};
   for (const t of lista) (grupos[t.pasta || 'sem pasta'] = grupos[t.pasta || 'sem pasta'] || []).push(t);
-  const dur = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s || 0)} s`);
+  const dur = (s) => (s >= 59.5 ? mmss(s) : `${Math.round(s || 0)} s`);
+  // capa que não existe some sozinha (o onerror escrito na tag era barrado pela política de segurança)
+  const semCapa = (raiz) => raiz.querySelectorAll('img').forEach((im) => im.addEventListener('error', () => im.remove(), { once: true }));
+  const capa = (t) => `<img src="short://miniatura/${encodeURIComponent(t.id)}" alt="" loading="lazy">`;
   abrirDialogo(`<div class="tk-escolher">
-    <h3>De qual gravação sai o vídeo curto?</h3>
-    <input id="tk-busca" placeholder="Procurar pelo nome, pasta ou o que acontece no vídeo" autocomplete="off">
+    <div class="dl-topo"><h2>De qual gravação sai o vídeo curto?</h2><input id="tk-busca" aria-label="Procurar vídeo" placeholder="Procurar pelo nome, pasta ou o que acontece no vídeo" autocomplete="off"><button type="button" class="btn sutil" id="tk-fechar">Fechar</button></div>
     <div class="tk-corpo">
-      <div class="tk-lista" id="tk-lista">${Object.entries(grupos).map(([pasta, ts]) => `<section class="tk-grupo"><div class="tk-pasta">${esc(pasta.replace(/^[^/]*youtube[^/]*(\/ |$)/i, '') || 'raiz do canal')}</div><div class="tk-grade">${ts.map((t) => `<button class="tk-item${t.catalogado ? '' : ' sem'}" data-take="${esc(t.id)}" data-busca="${esc(`${t.nome} ${t.pasta} ${t.descricao || ''}`.toLowerCase())}" title="${esc(t.descricao || 'o Olho ainda não viu este vídeo')}">
-        <span class="tk-capa"><img src="short://miniatura/${encodeURIComponent(t.id)}" alt="" loading="lazy" onerror="this.remove()"><span class="tk-dur">${dur(t.segundos)}</span>${t.editado ? '<span class="tk-tag">editado</span>' : ''}</span>
-        <b>${esc(t.nome)}</b><span class="mini">${t.catalogado ? `${t.momentos} momento(s)` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} ${t.shorts > 1 ? 'vídeos curtos já feitos' : 'vídeo curto já feito'}` : ''}</span></button>`).join('')}</div></section>`).join('')}</div>
-      <aside class="tk-lado" id="tk-lado"><div class="mini">Escolha um vídeo à esquerda.</div></aside>
+      <div class="tk-lista" id="tk-lista">${Object.entries(grupos).map(([pasta, ts]) => `<section class="tk-grupo"><h3>${esc(pasta.replace(/^[^/]*youtube[^/]*(\/ |$)/i, '') || 'raiz do canal')}</h3><div class="tk-grade">${ts.map((t) => `<button type="button" class="tk-item${t.catalogado ? '' : ' sem'}" aria-pressed="false" data-take="${esc(t.id)}" data-busca="${esc(semAcentos(`${t.nome} ${t.pasta} ${t.descricao || ''}`))}" title="${esc(t.descricao || 'o Olho ainda não viu este vídeo')}">
+        <span class="tk-capa">${capa(t)}<span class="hj-dur">${dur(t.segundos)}</span>${t.editado ? '<span class="hj-selo">editado</span>' : ''}</span>
+        <b>${esc(t.nome)}</b><small>${t.catalogado ? `${t.momentos} momento(s)` : 'sem catálogo'}${t.shorts ? ` · ${t.shorts} vídeo${t.shorts > 1 ? 's curtos já feitos' : ' curto já feito'}` : ''}</small></button>`).join('')}</div></section>`).join('')}<p class="ms-nada" id="tk-nada" hidden>Nenhum vídeo com isso no nome, na pasta ou na descrição.</p></div>
+      <aside class="tk-lado" id="tk-lado"><p>Escolha um vídeo à esquerda.</p></aside>
     </div>
-    <div class="linha-btn pl-rodape"><span class="pl-espaco"></span><button class="btn sutil pequeno" id="tk-fechar">Fechar</button></div>
   </div>`);
+  semCapa($('#tk-lista'));
   $('#tk-fechar').addEventListener('click', fecharDialogo);
   $('#tk-busca').addEventListener('input', (e) => {
-    const q = e.target.value.trim().toLowerCase();
+    const q = semAcentos(e.target.value.trim());
     $$('.tk-item').forEach((b) => (b.hidden = q && !b.dataset.busca.includes(q)));
     $$('.tk-grupo').forEach((g) => (g.hidden = ![...g.querySelectorAll('.tk-item')].some((b) => !b.hidden)));
+    $('#tk-nada').hidden = $$('.tk-item').some((b) => !b.hidden);
   });
   $$('.tk-item').forEach((b) => b.addEventListener('click', () => {
-    $$('.tk-item.on').forEach((x) => x.classList.remove('on'));
-    b.classList.add('on');
+    $$('.tk-item').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     const t = lista.find((x) => x.id === b.dataset.take);
-    $('#tk-lado').innerHTML = `<h4>${esc(t.nome)}</h4><div class="mini">${esc(t.pasta)} · ${dur(t.segundos)}${t.shorts ? ` · já rendeu ${t.shorts} vídeo${t.shorts > 1 ? 's curtos' : ' curto'}` : ''}</div>
-      ${t.descricao ? `<p class="tk-desc">${esc(t.descricao)}</p>` : '<div class="frase atencao"><div>O Olho ainda não viu este vídeo: o Cortes precisa do catálogo dele. Na tela Vídeos curtos, clique em “Assistir” antes.</div></div>'}
-      <label class="sh-campo">O que você quer dele? <span class="mini">(opcional)</span><textarea id="tk-pedido" rows="3" placeholder="Ex.: a parte em que a caixa é aberta"></textarea></label>
-      <div class="linha-btn"><select id="tk-quantos"><option value="">1 a 3</option><option value="1">1 vídeo curto</option><option value="2">2 vídeos curtos</option><option value="3">3 vídeos curtos</option></select><span class="pl-espaco"></span><button class="btn" id="tk-propor"${t.catalogado ? '' : ' disabled'}>Fazer vídeos curtos com este</button></div>`;
+    $('#tk-lado').innerHTML = `<span class="tk-capa">${capa(t)}</span><h3>${esc(t.nome)}</h3><p class="mini">${esc(t.pasta || 'raiz do canal')} · ${dur(t.segundos)}${t.shorts ? ` · já rendeu ${t.shorts} vídeo${t.shorts > 1 ? 's curtos' : ' curto'}` : ''}</p>
+      ${t.descricao ? `<p>${esc(t.descricao)}</p>` : '<div class="ro-nota"><p>O Olho ainda não viu este vídeo: o Cortes precisa do catálogo dele. Na tela Vídeos curtos, clique em “Assistir” antes.</p></div>'}
+      <label for="tk-pedido">O que você quer dele? (opcional)</label><textarea id="tk-pedido" rows="3" placeholder="Ex.: a parte em que a caixa é aberta"></textarea>
+      <div class="tk-acao"><select id="tk-quantos" aria-label="Quantos vídeos curtos"><option value="">1 a 3</option><option value="1">1 vídeo curto</option><option value="2">2 vídeos curtos</option><option value="3">3 vídeos curtos</option></select><button type="button" class="btn" id="tk-propor"${t.catalogado ? '' : ' disabled'}>Fazer vídeos curtos com este</button></div>`;
+    semCapa($('#tk-lado'));
     $('#tk-propor')?.addEventListener('click', async () => {
       const pedido = $('#tk-pedido').value.trim();
       const quantos = Number($('#tk-quantos').value) || undefined;
@@ -1230,32 +1486,51 @@ async function abrirEscolherTake() {
  */
 async function abrirConferencia(id) {
   abrirDialogo(`<div class="conf-sh">
-    <h3>Antes de enviar</h3>
-    <div class="conf-itens" id="conf-itens"><span class="mini">conferindo…</span></div>
-    <div class="conf-grade" id="conf-grade"><span class="mini">tirando um quadro a cada 2,5 s…</span></div>
-    <div class="linha-btn pl-rodape"><span class="mini" id="conf-motivo"></span><span class="pl-espaco"></span><button class="btn sutil pequeno" id="conf-voltar">Voltar</button><button class="btn" id="conf-enviar" disabled>Enviar ao Drive</button></div>
+    <div class="dl-topo"><h2>Antes de enviar</h2><p id="conf-qual"></p></div>
+    <ul class="conf-itens" id="conf-itens"><li>conferindo…</li></ul>
+    <div class="conf-contato"><div class="ro-fita"><div class="conf-grade" id="conf-grade" tabindex="0" role="group" aria-label="Quadros do vídeo curto"><p class="ms-nada">tirando um quadro a cada 2,5 s…</p></div></div></div>
+    <div class="dl-pe"><p id="conf-motivo"></p><button type="button" class="btn sutil" id="conf-voltar">Voltar</button><button type="button" class="btn" id="conf-enviar" disabled>Enviar ao Drive</button></div>
   </div>`);
   $('#conf-voltar').addEventListener('click', fecharDialogo);
+  // tirar os quadros leva dezenas de segundos: se a pessoa voltou e abriu outro Short, a resposta deste não
+  // pode cair na folha do outro (quadros de um, título e envio do outro)
+  const folha = $('.conf-sh');
+  const minha = () => folha.isConnected && $('#dialogo').open;
   const [c, d] = await Promise.all([tentar(() => api.shortConferencia({ id })), api.shorts().catch(() => null)]);
-  if (!c || !$('#conf-itens')) return;
+  if (!minha()) return;
+  if (!c) {
+    $('#conf-itens').innerHTML = '<li class="falha"><b>✗</b><span>A conferência não rodou. Volte e abra de novo.</span></li>';
+    $('#conf-grade').innerHTML = '';
+    return;
+  }
   const sh = d?.lista.find((x) => x.id === id);
-  $('#conf-itens').innerHTML = c.itens.map((i) => `<div class="conf-item ${i.aviso ? 'aviso' : i.ok ? 'ok' : 'falha'}"><b>${i.aviso ? '!' : i.ok ? '✓' : '✗'}</b>${esc(i.texto)}</div>`).join('');
-  const motivo = !c.pode ? 'falta resolver o que está marcado com ✗' : !d?.podeEnviar ? d?.porQueNaoEnvia || 'conecte o Google em Ajustes' : '';
+  if (sh) $('#conf-qual').textContent = `${sh.gancho || SEM_TITULO} · ${Math.round((sh.segundos ?? sh.fim - sh.inicio) * 10) / 10} s`;
+  $('#conf-itens').innerHTML = c.itens.map((i) => `<li class="${i.aviso ? 'aviso' : i.ok ? 'ok' : 'falha'}"><b>${i.aviso ? '!' : i.ok ? '✓' : '✗'}</b><span>${esc(i.texto)}</span></li>`).join('');
+  let motivo = !c.pode ? 'falta resolver o que está marcado com ✗' : !d?.podeEnviar ? d?.porQueNaoEnvia || 'conecte o Google em Configurar' : '';
   const botao = $('#conf-enviar');
   botao.textContent = `Enviar ao Drive${sh?.episodio ? ` · ${sh.episodio} / 2. Shorts` : ' · pasta Shorts da raiz'} (+ texto do post)`;
-  botao.disabled = !!motivo;
-  $('#conf-motivo').textContent = motivo;
+  // trava: é nos quadros que se procura dado pessoal; sem eles, não envia
+  botao.disabled = true;
+  $('#conf-motivo').textContent = motivo || 'espere os quadros para olhar antes de enviar';
   botao.addEventListener('click', async () => {
     botao.disabled = true;
     botao.textContent = 'enviando…';
     const ok = await tentar(() => api.shortDrive({ id }));
     if (!ok) { botao.disabled = false; botao.textContent = 'Enviar ao Drive'; return; }
-    fecharDialogo();
+    if (minha()) fecharDialogo();
     estado.estudioAssinatura = null;
     mostrarShorts();
   });
-  const quadros = await api.shortQuadrosConferencia({ id }).catch((e) => { $('#conf-grade').innerHTML = `<span class="mini">${esc(semPrefixoIpc(e.message))}</span>`; return null; });
-  if (quadros && $('#conf-grade')) $('#conf-grade').innerHTML = quadros.map((q) => `<figure><img src="${q.imagem}" alt=""><figcaption>${segundos(q.t)}</figcaption></figure>`).join('');
+  let quadros = null;
+  let falha = '';
+  try { quadros = await api.shortQuadrosConferencia({ id }); } catch (e) { falha = semPrefixoIpc(e.message); }
+  if (!minha()) return;
+  if (!quadros?.length) {
+    $('#conf-grade').innerHTML = `<p class="ms-nada">${esc(falha || 'nenhum quadro saiu deste vídeo')}</p>`;
+    motivo = motivo || 'sem os quadros não dá para conferir: volte e abra de novo';
+  } else $('#conf-grade').innerHTML = quadros.map((q) => `<figure><img src="${q.imagem}" alt=""><figcaption>${segundos(q.t)}</figcaption></figure>`).join('');
+  botao.disabled = !!motivo;
+  $('#conf-motivo').textContent = motivo;
 }
 
 async function exportarShort(id) {
@@ -1287,69 +1562,125 @@ function textoDoDiretor(t) {
     .replace(/(<li>.*?<\/li>)+/g, (m) => `<ul>${m}</ul>`);
 }
 
-async function mostrarDiretor() {
+// o que estava sendo escrito em cada conversa: trocar de conversa ou de tela não apaga
+estado.dirTextos = {};
+// "leu os comentários" é só de conversa antiga: o app não lê mais comentários
+const PESQUISA_FEITA = (p) => ({ medir_hashtags: `mediu hashtags: ${esc(p.assunto || '')}`, avaliar_tema: `avaliou o tema: ${esc(p.assunto || '')}`, ler_drive: 'leu o Drive' })[p.tipo] || 'leu os comentários';
+const dirPensando = (etapa) => `<p class="dt-etapa"><i class="pulso"></i> ${esc(etapa || 'pensando')}…</p>`;
+
+/** Uma ação do Diretor: o que ele já fez, o que propõe e o que só sai com a confirmação da pessoa. */
+function acaoDoDiretor(a) {
+  const falhou = a.estado === 'proposta' && a.motivo;
+  const risco = a.risco === 'confirmar';
+  const comecando = a.estado === 'proposta' && a.agora && !a.motivo;
+  const linha = falhou ? `${icone('aviso')}não deu: ${esc(a.motivo)}`
+    : comecando ? '<i class="pulso"></i>começando…'
+      : a.estado === 'proposta' ? ''
+        : a.estado === 'rodando' ? '<i class="pulso"></i>fazendo…'
+          : `✓ feito${a.motivo ? ` — ${esc(a.motivo)}` : ''}${a.onde ? ` · veja em ${esc(a.onde)}` : ''}`;
+  const botao = a.estado === 'proposta' && !comecando ? `<button type="button" class="btn${risco ? '' : ' sutil'}" data-acao="${esc(a.id)}">${risco ? 'Confirmar' : falhou ? 'Tentar de novo' : 'Fazer'}</button>` : '';
+  return `<div class="dt-acao est-${esc(a.estado)}${risco ? ' risco' : ''}"><p><b>${esc(a.rotulo)}</b>${linha ? `<small${falhou ? ' class="falhou"' : ''}>${linha}</small>` : ''}</p>${botao}</div>`;
+}
+
+async function mostrarDiretor({ relogio = false, chegando = false } = {}) {
   const caixa = $(`#caixa-${estado.tela}`);
   const d = await tentar(() => api.diretor());
-  if (!d || estado.tela !== 'diretor' || !caixa) return;
+  if (estado.tela !== 'diretor' || !caixa) return;
+  if (!d) return leituraFalhou(caixa, 'Diretor', mostrarDiretor, { relogio: 'relogioDiretor', assinatura: 'dirAssinatura', ms: 2500 });
   const chaves = ['geral', ...Object.keys(d.conversas).filter((k) => k !== 'geral').sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))];
   if (!chaves.includes(estado.conversa)) chaves.push(estado.conversa);
   const conv = d.conversas[estado.conversa] || { mensagens: [] };
   const pensando = d.pensando.includes(estado.conversa);
+  const vivo = d.aoVivo?.[estado.conversa];
   const sugestoes = ['O que eu gravo agora?', 'Me dá hashtags pro próximo vídeo', 'Esse título ou outro?', 'Como está o canal essa semana?'];
 
-  caixa.innerHTML = `
-    ${d.semClaude ? '<div class="frase atencao">O Diretor trabalha pelo Claude Code deste computador — instale e faça login uma vez (claude).</div>' : ''}
-    <div class="dir">
-      <aside class="dir-lado">
-        <div class="yt-sobre">Conversas</div>
-        ${chaves.map((k) => `<button class="dir-conv${k === estado.conversa ? ' on' : ''}" data-conv="${esc(k)}">${k === 'geral' ? 'Geral' : `Episódio ${esc(k)}`}<span>${(d.conversas[k]?.mensagens.length || 0) / 2 | 0}</span></button>`).join('')}
-        <div class="dir-novo"><input id="dir-ep" placeholder="V5" maxlength="4"><button class="btn sutil pequeno" id="dir-abrir">Abrir</button></div>
+  // uma ação do Diretor andando: confere daqui a pouco. Um relógio só, e ele só redesenha se algo mudou
+  clearTimeout(estado.relogioDiretor);
+  if (!pensando && conv.mensagens.some((m) => (m.acoes || []).some((a) => a.estado === 'rodando' || (a.estado === 'proposta' && a.agora && !a.motivo)))) marcarRelogio('relogioDiretor', mostrarDiretor, 2500);
+  const assinatura = JSON.stringify([estado.conversa, d]);
+  if (relogio && estado.dirAssinatura === assinatura) return;
+  estado.dirAssinatura = assinatura;
+
+  const campoAntes = $('#dir-texto');
+  if (campoAntes && !campoAntes.disabled) estado.dirTextos[campoAntes.dataset.conversa] = campoAntes.value;
+  // lendo lá em cima, a tela não pula para o fim só porque uma ação terminou; quem chega de outra tela
+  // vê o fim da conversa (escondida, a caixa esquece onde estava)
+  const msgsAntes = $('#dir-msgs');
+  const rolagem = !chegando && msgsAntes?.dataset.qual === `${estado.conversa}:${conv.mensagens.length}:${pensando}` ? msgsAntes.scrollTop : null;
+  const numero = estado.conversa === 'geral' ? '' : ` do ${esc(estado.conversa)}`;
+
+  trocarSemPerder(caixa, `<div class="dt">
+      <aside class="dt-lado">
+        <h2>Conversas</h2>
+        <ul>${chaves.map((k) => { const trocas = (d.conversas[k]?.mensagens.length || 0) / 2 | 0; return `<li><button type="button" class="${k === estado.conversa ? 'on' : ''}" aria-pressed="${k === estado.conversa}" data-conv="${esc(k)}">${k === 'geral' ? 'Geral' : `Episódio ${esc(k)}`}<b title="${trocas} pergunta${trocas === 1 ? '' : 's'} nesta conversa">${trocas}</b></button></li>`; }).join('')}</ul>
+        <form class="dt-novo" id="dir-novo"><input id="dir-ep" placeholder="V5" maxlength="4" aria-label="Episódio da conversa, por exemplo V5"><button class="btn sutil" id="dir-abrir">Abrir</button></form>
       </aside>
-      <section class="dir-chat">
-        <div class="dir-msgs" id="dir-msgs">
-          ${!conv.mensagens.length ? `<div class="dir-vazio"><div class="yt-play"></div><h3>Fala com o Diretor${estado.conversa === 'geral' ? '' : ` do ${esc(estado.conversa)}`}</h3>
+      <section class="dt-papo">
+        <div class="ro-faixa"><h1>Diretor</h1></div>
+        <p class="ro-sub">converse sobre o canal; ele lê a série, o material e o que a equipe entregou</p>
+        ${d.semClaude ? '<div class="ro-falha" role="alert"><div><b>!</b><p>O Diretor trabalha pelo Claude Code deste computador — instale e faça login uma vez (claude).</p></div></div>' : ''}
+        <div class="dt-msgs" id="dir-msgs" data-qual="${esc(estado.conversa)}:${conv.mensagens.length}:${pensando}" tabindex="0" role="region" aria-label="A conversa">
+          ${!conv.mensagens.length && !pensando ? `<div class="dt-vazio">${pet(d.semClaude ? 'triste' : 'piscando')}<div><h2>Fala com o Diretor${numero}</h2>
             <p>Ele conhece a série, o seu estilo e o material do Drive, e chama a equipe quando precisa.</p>
-            <div class="dir-sugestoes">${sugestoes.map((x) => `<button class="yt-chip" data-sugestao="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>` : ''}
-          ${conv.mensagens.map((m) => `<div class="dir-msg ${m.quem}">
-            ${m.quem === 'diretor' && m.pesquisas?.length ? `<div class="dir-pesq">${m.pesquisas.map((p) => `🔎 ${p.tipo === 'medir_hashtags' ? `mediu hashtags: ${esc(p.assunto || '')}` : 'leu os comentários'}${p.erro ? ' ⚠' : ''}`).join(' · ')}</div>` : ''}
-            <div class="dir-bolha">${m.quem === 'diretor' ? textoDoDiretor(m.texto) : esc(m.texto)}</div>
-            ${(m.acoes || []).map((a) => `<div class="dir-acao est-${esc(a.estado)}${a.risco === 'confirmar' ? ' risco' : ''}"><span>${esc(a.rotulo)}</span>${
-              a.estado === 'proposta' ? (a.agora && !a.motivo ? '<span class="mini">começando…</span>' : `<button class="btn pequeno" data-acao="${esc(a.id)}">${a.risco === 'confirmar' ? 'Confirmar' : a.motivo ? 'Tentar de novo' : 'Fazer'}</button>`)
-              : a.estado === 'rodando' ? '<span class="mini dir-rodando"><i class="pulso"></i>fazendo…</span>'
-              : `<span class="mini">✓ feito${a.motivo ? ` — ${esc(a.motivo)}` : ''}${a.onde ? ` · veja em ${esc(a.onde)}` : ''}</span>`}${a.estado === 'proposta' && a.motivo ? `<span class="mini dir-falha">⚠ não deu: ${esc(a.motivo)}</span>` : ''}</div>`).join('')}
-          </div>`).join('')}
-          ${pensando ? `${d.aoVivo?.[estado.conversa]?.pergunta ? `<div class="dir-msg ele"><div class="dir-bolha">${esc(d.aoVivo[estado.conversa].pergunta)}</div></div>` : ''}
-            <div class="dir-msg diretor"><div class="dir-bolha" id="dir-ao-vivo">${d.aoVivo?.[estado.conversa]?.resposta ? textoDoDiretor(d.aoVivo[estado.conversa].resposta) : `<span class="dir-pensando"><i></i><i></i><i></i> ${esc(d.aoVivo?.[estado.conversa]?.etapa || 'pensando')}…</span>`}</div></div>` : ''}
+            <div class="dt-sugestoes">${sugestoes.map((x) => `<button type="button" class="btn sutil" data-sugestao="${esc(x)}">${esc(x)}</button>`).join('')}</div></div></div>` : `<div class="dt-fio">
+          ${conv.mensagens.map((m) => (m.quem === 'diretor' ? `<div class="dt-dele">${pet('parado')}<div>
+              <div class="dt-texto"><span class="ro-so">Diretor: </span>${textoDoDiretor(m.texto)}</div>
+              ${m.pesquisas?.length ? `<p class="dt-pesq">${m.pesquisas.map((p) => `<span>${icone('lupa')}${PESQUISA_FEITA(p)}${p.erro ? ` <span title="${esc(p.erro)}">${icone('aviso')}não deu</span>` : ''}</span>`).join('')}</p>` : ''}
+              ${(m.acoes || []).map(acaoDoDiretor).join('')}</div></div>` : `<div class="dt-meu"><span class="ro-so">Você: </span>${esc(m.texto)}</div>`)).join('')}
+          ${pensando ? `${vivo?.pergunta ? `<div class="dt-meu"><span class="ro-so">Você: </span>${esc(vivo.pergunta)}</div>` : ''}
+            <div class="dt-dele">${pet('pensativo')}<div><div class="dt-texto" id="dir-ao-vivo">${vivo?.resposta ? textoDoDiretor(vivo.resposta) : dirPensando(vivo?.etapa)}</div></div></div>` : ''}</div>`}
         </div>
-        <form class="dir-escrever" id="dir-form">
-          <textarea id="dir-texto" rows="2" placeholder="Fala com o Diretor… (Enter envia, Shift+Enter quebra a linha)"${pensando ? ' disabled' : ''}></textarea>
+        <form class="dt-escrever" id="dir-form">
+          <textarea id="dir-texto" rows="2" data-conversa="${esc(estado.conversa)}" aria-label="Fala com o Diretor" placeholder="Fala com o Diretor… (Enter envia, Shift+Enter quebra a linha)"${pensando ? ' disabled' : ''}></textarea>
           <button class="btn" type="submit"${pensando || d.semClaude ? ' disabled' : ''}>Enviar</button>
         </form>
       </section>
-    </div>`;
+    </div>`);
+  caixa.dataset.pronta = '1';
 
-  if (estado.dirRascunho) { $('#dir-texto').value = estado.dirRascunho; estado.dirRascunho = ''; $('#dir-texto').focus(); }
+  const campo = $('#dir-texto');
+  campo.value = pensando ? '' : estado.dirTextos[estado.conversa] || '';
+  if (estado.dirRascunho && !pensando) {
+    // o que já estava escrito fica; o rascunho que veio de Referências entra depois
+    campo.value = [campo.value.trim(), estado.dirRascunho].filter(Boolean).join('\n\n');
+    estado.dirRascunho = '';
+    campo.focus();
+  }
   const msgs = $('#dir-msgs');
-  msgs.scrollTop = msgs.scrollHeight;
+  msgs.scrollTop = rolagem ?? msgs.scrollHeight;
+  $('.dt-lado .on', caixa).scrollIntoView({ block: 'nearest' }); // com muitos episódios, a lista rola
   caixa.querySelectorAll('[data-conv]').forEach((b) => b.addEventListener('click', () => { estado.conversa = b.dataset.conv; mostrarDiretor(); }));
-  $('#dir-abrir').addEventListener('click', () => {
+  $('#dir-novo').addEventListener('submit', (ev) => {
+    ev.preventDefault();
     const v = $('#dir-ep').value.trim().toUpperCase().replace(/^(\d)/, 'V$1');
     if (!/^V\d{1,3}$/.test(v)) return erro('escreva o episódio assim: V5');
+    $('#dir-ep').value = '';
     estado.conversa = v;
     mostrarDiretor();
   });
-  const enviar = async (texto) => {
+  const enviar = async (texto, doCampo = false) => {
     if (!texto.trim()) return;
     const chave = estado.conversa;
+    if (doCampo) campo.value = '';
     const p = api.diretorConversar({ chave, texto });
     setTimeout(() => estado.tela === 'diretor' && mostrarDiretor(), 200);
-    await tentar(() => p);
-    if (estado.tela === 'diretor') mostrarDiretor();
+    const foi = await tentar(() => p);
+    if (!foi && doCampo) {
+      // não foi: a pergunta volta para o campo, em vez de fazer escrever tudo de novo
+      estado.dirTextos[chave] = texto;
+      const agora = $('#dir-texto');
+      if (agora?.dataset.conversa === chave && !agora.disabled && !agora.value) agora.value = texto;
+    }
+    if (estado.tela !== 'diretor') return;
+    await mostrarDiretor();
+    // o campo ficou travado durante a resposta e perdeu o foco: devolve, para a próxima pergunta
+    if (document.activeElement === document.body) $('#dir-texto')?.focus();
   };
-  $('#dir-form').addEventListener('submit', (ev) => { ev.preventDefault(); enviar($('#dir-texto').value); });
-  $('#dir-texto').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); enviar(ev.target.value); } });
+  $('#dir-form').addEventListener('submit', (ev) => { ev.preventDefault(); enviar(campo.value, true); });
+  campo.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); enviar(ev.target.value, true); } });
   caixa.querySelectorAll('[data-sugestao]').forEach((b) => b.addEventListener('click', () => enviar(b.dataset.sugestao)));
   caixa.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
     const p = api.diretorAcao({ chave: estado.conversa, acaoId: b.dataset.acao });
     setTimeout(mostrarDiretor, 200);
     await tentar(() => p);
@@ -1365,16 +1696,17 @@ async function mostrarDiretor() {
       if (estado.tela !== 'diretor' || estado.conversa !== chave || !bolha.isConnected) return;
       const v = await api.diretorAoVivo({ chave }).catch(() => null);
       if (!v) return mostrarDiretor(); // terminou: a tela inteira, já com a resposta guardada e as ações
-      if (v.resposta && v.resposta !== antes) {
-        antes = v.resposta;
+      const agora = v.resposta ? textoDoDiretor(v.resposta) : dirPensando(v.etapa);
+      if (agora !== antes) {
+        antes = agora;
         const colado = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 60;
-        bolha.innerHTML = textoDoDiretor(v.resposta);
+        bolha.innerHTML = agora;
         if (colado) msgs.scrollTop = msgs.scrollHeight;
-      } else if (!v.resposta) bolha.innerHTML = `<span class="dir-pensando"><i></i><i></i><i></i> ${esc(v.etapa || 'pensando')}…</span>`;
+      }
       setTimeout(acompanhar, 400);
     };
     setTimeout(acompanhar, 400);
-  } else if (conv.mensagens.some((m) => (m.acoes || []).some((a) => a.estado === 'rodando' || (a.estado === 'proposta' && a.agora && !a.motivo)))) setTimeout(() => estado.tela === 'diretor' && mostrarDiretor(), 2500);
+  }
 }
 
 // ── o Radar ──
@@ -1384,25 +1716,38 @@ async function mostrarDiretor() {
  * curva. É referência (não cópia) para o Diretor, o roteirista e a pessoa, com o que vem de fora do
  * Brasil e os canais que vale seguir.
  */
-estado.radarNicho = 0;
-const PRATELEIRA = { brLongo: 'Brasil · vídeos', brCurto: 'Brasil · Shorts', mundoLongo: 'Mundo · vídeos', mundoCurto: 'Mundo · Shorts' };
+const PRATELEIRAS = ['brLongo', 'brCurto', 'mundoLongo', 'mundoCurto'];
 const mil = (n) => (n >= 1e6 ? `${num(n / 1e6, 1)} mi` : n >= 1e3 ? `${num(n / 1e3, 0)} mil` : inteiro(n));
-
-function cartaoRef(v, thumbs) {
-  return `<article class="rd-ref" data-yt-link="${esc(`https://youtu.be/${v.id}`)}" title="Abrir no YouTube">
-    <div class="rd-thumb">${thumbs[v.id] ? `<img src="${thumbs[v.id]}" alt="">` : ''}<span class="rd-curva">${num(v.foraDaCurva, v.foraDaCurva >= 10 ? 0 : 1)}× o canal</span></div>
-    <div class="rd-titulo">${esc(v.titulo)}</div>
-    <div class="mini">${esc(v.canal)} · ${mil(v.views)} views · ${mil(v.viewsPorDia)}/dia</div>
-  </article>`;
-}
 
 /*
  * Os episódios: cada vídeo com tudo dele num lugar (título, pasta do Drive, roteiro, títulos, análise,
  * Shorts). A etapa é deduzida do que existe; ninguém marca nada.
+ * No Rolo cada um é um pedaço de filme de cinco quadros, revelado até onde o trabalho chegou.
  */
 const ETAPAS_EP = [['pauta', 'Pauta'], ['roteiro', 'Roteiro'], ['gravado', 'Gravado'], ['editado', 'Editado'], ['publicado', 'No ar']];
 estado.epAberto = null;
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+// as pastas que estão sendo criadas agora: pode ser mais de uma ao mesmo tempo
+estado.epCriando = new Set();
+// arredonda antes de separar: 119,8 s saía "1:60"
+const mmss = (s) => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+/** O filme do episódio: o que já passou, onde está e o que falta. A imagem é de um vídeo do episódio no Drive. */
+function filmeDoEpisodio(e) {
+  const em = ETAPAS_EP.findIndex(([k]) => k === e.etapa);
+  const quadro = e.capa ? `<img src="short://miniatura/${encodeURIComponent(e.capa)}" alt="" loading="lazy">` : '';
+  return `<ol class="eo-filme" aria-label="${em < 0 ? 'Ainda sem etapa' : `Etapa: ${ETAPAS_EP[em][1]}`}">${ETAPAS_EP.map(([, nome], i) => `<li class="${i < em ? 'feita' : i === em ? 'agora' : ''}" title="${nome}">${i <= em ? quadro : ''}${i === em ? `<span>${nome}</span>` : `<span class="ro-so">${nome}: ${i < em ? 'feito' : 'falta'}</span>`}</li>`).join('')}</ol>`;
+}
+
+/** Texto longo da análise em 2 linhas; quando sobra, um clique mostra inteiro. */
+const dobrado = (t, onde) => `<button type="button" class="eo-dobra" data-dobra="${esc(`${onde}: ${t}`)}" aria-expanded="false" title="ler inteiro"><span>${esc(t)}</span></button>`;
+function ligarDobras(raiz) {
+  $$('.eo-dobra', raiz).forEach((b) => {
+    const texto = b.firstElementChild;
+    // coube inteiro: não é botão de nada, e o Tab não precisa parar aqui
+    if (b.getAttribute('aria-expanded') !== 'true' && texto.scrollHeight <= texto.clientHeight + 1) return b.replaceWith(texto);
+    b.addEventListener('click', () => b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')));
+  });
+}
 
 /**
  * A análise do corte em UMA linha do tempo: onde o vídeo perde energia, onde estão os Shorts e onde
@@ -1413,125 +1758,182 @@ function analiseCompacta(a) {
   const perde = x.ritmo?.perde_energia || [];
   const dados = x.dados_visiveis || [];
   const dur = Math.max(1, a.fonte?.segundos || 0, ...[...perde, ...x.momentos_shorts, ...dados].map((t) => Number(t.ate) || 0));
-  const faixa = (lista, classe, texto) => lista.map((t) => `<i class="${classe}" style="left:${((t.de / dur) * 100).toFixed(2)}%;width:${Math.max(0.6, ((t.ate - t.de) / dur) * 100).toFixed(2)}%" title="${esc(`${mmss(t.de)}–${mmss(t.ate)} · ${texto(t)}`)}"></i>`).join('');
+  // o desenho é uma imagem para quem ouve a tela: os trechos vão escritos no nome dela
+  const trilho = (nome, lista, classe, texto) => {
+    const frases = lista.map((t) => `${mmss(t.de)}–${mmss(t.ate)} · ${texto(t)}`);
+    return `<div class="an-trilho"><span>${nome}</span><div role="img" aria-label="${esc(`${nome}: ${frases.join('; ') || 'nenhum trecho'}`)}">${lista.map((t, i) => `<i class="${classe}" style="left:${((t.de / dur) * 100).toFixed(2)}%;width:${Math.max(0.6, ((t.ate - t.de) / dur) * 100).toFixed(2)}%" title="${esc(frases[i])}"></i>`).join('')}</div></div>`;
+  };
   const parado = perde.reduce((s, t) => s + (t.ate - t.de), 0);
-  return `<div class="an2">
-    <div class="an2-nums">
-      <div><b>${mmss(dur)}</b><span>duração</span></div>
-      <div><b class="${parado / dur > 0.3 ? 'yt-desce' : ''}">${Math.round((parado / dur) * 100)}%</b><span>do vídeo perde energia</span></div>
-      <div><b>${x.momentos_shorts.length}</b><span>momentos para vídeo curto</span></div>
-      <div><b class="${dados.length ? 'yt-desce' : 'yt-sobe'}">${dados.length}</b><span>trecho(s) com dado à mostra</span></div>
+  return `<section class="an" aria-label="A análise do corte do ${esc(a.episodio)}">
+    <dl class="an-nums">
+      <div><dt>duração</dt><dd>${mmss(dur)}</dd></div>
+      <div${parado / dur > 0.3 ? ' class="alerta"' : ''}><dt>do vídeo perde energia</dt><dd>${Math.round((parado / dur) * 100)}%</dd></div>
+      <div><dt>momentos para vídeo curto</dt><dd>${x.momentos_shorts.length}</dd></div>
+      <div${dados.length ? ' class="alerta"' : ''}><dt>trecho(s) com dado à mostra</dt><dd>${dados.length}</dd></div>
+    </dl>
+    <div class="an-tempo">
+      ${trilho('Curtos', x.momentos_shorts, 'curto', (t) => t.gancho)}
+      ${trilho('Perde energia', perde, 'perde', (t) => t.por_que)}
+      ${trilho('Dado à mostra', dados, 'dado', (t) => t.o_que)}
+      <div class="an-eixo" aria-hidden="true"><span></span><div>${[0, 0.25, 0.5, 0.75, 1].map((f) => `<em style="left:${f * 100}%">${mmss(dur * f)}</em>`).join('')}</div></div>
     </div>
-    <div class="an2-tempo">
-      <div class="an2-trilho"><span>Curtos</span><div>${faixa(x.momentos_shorts, 'sh', (t) => t.gancho)}</div></div>
-      <div class="an2-trilho"><span>Perde energia</span><div>${faixa(perde, 'pe', (t) => t.por_que)}</div></div>
-      <div class="an2-trilho"><span>Dado à mostra</span><div>${faixa(dados, 'da', (t) => t.o_que)}</div></div>
-      <div class="an2-eixo"><span></span><div>${[0, 0.25, 0.5, 0.75, 1].map((f) => `<em style="left:${f * 100}%">${mmss(dur * f)}</em>`).join('')}</div></div>
+    <div class="an-tres">
+      <div><h3>Momentos para vídeo curto</h3><ul>${x.momentos_shorts.map((m) => `<li><b>${mmss(m.de)}</b>${dobrado(m.gancho, `${a.episodio} curto`)}</li>`).join('')}</ul></div>
+      <div><h3>Onde perde energia</h3><ul>${perde.map((p) => `<li><b>${mmss(p.de)}</b>${dobrado(p.por_que, `${a.episodio} perde`)}</li>`).join('') || '<li class="an-nenhum">nenhum trecho</li>'}</ul></div>
+      <div><h3>Levar para o próximo</h3><ul>${(x.para_o_proximo || []).map((p) => `<li>${dobrado(p, `${a.episodio} próximo`)}</li>`).join('') || '<li class="an-nenhum">nada anotado</li>'}</ul></div>
     </div>
-    <div class="an2-tres">
-      <div><div class="yt-sobre">Momentos para vídeo curto</div>${x.momentos_shorts.map((m) => `<div class="an2-item"><span class="yt-chip">${mmss(m.de)}</span><b>${esc(m.gancho)}</b></div>`).join('')}
-        <button class="btn pequeno" style="margin-top:10px" data-shorts-do="${esc(a.episodio)}"${a.fonte?.id ? '' : ' disabled title="os vídeos curtos saem do vídeo que está no Drive"'}>Gerar os 3 vídeos curtos</button></div>
-      <div><div class="yt-sobre">Onde perde energia</div>${perde.map((p) => `<div class="an2-item"><span class="yt-chip">${mmss(p.de)}</span>${curto(p.por_que, 2)}</div>`).join('') || '<span class="mini">nenhum trecho</span>'}</div>
-      <div><div class="yt-sobre">Levar para o próximo</div>${(x.para_o_proximo || []).map((p) => `<div class="an2-item">${curto(p, 2)}</div>`).join('')}</div>
-    </div>
-    <details class="an2-mais"><summary>Resumo, o que já ficou explicado e título/thumb</summary>
-      <p>${esc(x.resumo)}</p><div class="yt-sobre">Deixa para o próximo</div><p>${esc(x.pergunta_que_deixa)}</p>
-      <div class="yt-sobre">Já ficou explicado (não repetir)</div><ul>${x.explicado.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
-      <div class="yt-sobre">Título e thumb</div><p>${esc(x.titulo_thumb || '')}</p></details>
-  </div>`;
+    <div class="an-pe"><button type="button" class="btn" data-shorts-do="${esc(a.episodio)}"${a.fonte?.id ? '' : ' disabled title="os vídeos curtos saem do vídeo que está no Drive"'}>Gerar os 3 vídeos curtos</button>
+      <details class="an-mais" data-dobra="analise-${esc(a.episodio)}"><summary>Resumo, o que já ficou explicado e título/thumb</summary>
+        <p>${esc(x.resumo)}</p><h3>Deixa para o próximo</h3><p>${esc(x.pergunta_que_deixa)}</p>
+        <h3>Já ficou explicado (não repetir)</h3><ul>${x.explicado.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+        <h3>Título e thumb</h3><p>${esc(x.titulo_thumb || '')}</p></details></div>
+  </section>`;
 }
 
-async function mostrarEpisodios() {
+async function mostrarEpisodios({ relogio = false } = {}) {
   const caixa = $(`#caixa-${estado.tela}`);
   const d = await tentar(() => api.episodios());
-  if (!d || estado.tela !== 'episodios' || !caixa) return;
-  const an = (await tentar(() => api.analises())) || { editados: [], feitas: {}, andando: {}, projeto: false };
+  if (estado.tela !== 'episodios' || !caixa) return;
+  if (!d) return leituraFalhou(caixa, 'Episódios', mostrarEpisodios, { relogio: 'relogioEpisodios', assinatura: 'epAssinatura', ms: 4000 });
+  // só as análises falharam: vale a última leitura boa, que também mantém o relógio andando
+  const an = (await tentar(() => api.analises())) || estado.epAnalises || { editados: [], feitas: {}, andando: {}, projeto: false };
+  if (estado.tela !== 'episodios') return;
+  estado.epAnalises = an;
+
+  // um relógio só, e ele só redesenha quando a análise mudou de passo
+  clearTimeout(estado.relogioEpisodios);
+  if (Object.keys(an.andando).length) marcarRelogio('relogioEpisodios', mostrarEpisodios, 4000);
+  const assinatura = JSON.stringify([d, an, estado.epAberto, !!estado.epRascunho, [...estado.epCriando]]);
+  if (relogio && estado.epAssinatura === assinatura) return;
+  estado.epAssinatura = assinatura;
 
   const cartao = (e) => {
-    const em = ETAPAS_EP.findIndex(([k]) => k === e.etapa);
     const feita = an.feitas[e.episodio];
     const andando = an.andando[e.episodio];
     const noDrive = an.editados.some((x) => x.episodio === e.episodio);
-    const tem = [e.pasta?.takes ? `${e.pasta.takes} takes` : '', e.titulos.length ? `${e.titulos.length} títulos` : '', e.hashtags.length ? 'hashtags' : '', e.shorts ? `${e.shorts} vídeo${e.shorts > 1 ? 's curtos' : ' curto'}` : '', e.video ? `${mil(e.video.views)} views` : ''].filter(Boolean);
+    const aberto = estado.epAberto === e.episodio;
+    const id = esc(e.episodio);
+    const tem = [e.pasta?.takes ? `${e.pasta.takes} take${e.pasta.takes > 1 ? 's' : ''}` : '', e.titulos.length ? `${e.titulos.length} título${e.titulos.length > 1 ? 's' : ''}` : '', e.hashtags.length ? 'hashtags' : '', e.shorts ? `${e.shorts} vídeo${e.shorts > 1 ? 's curtos' : ' curto'}` : '', e.video ? `${mil(e.video.views)} views` : ''].filter(Boolean);
     // sem título não há pasta (o título é o nome dela no Drive): diz onde escrever
-    const pasta = !e.titulo ? '<span class="mini ep-falta">← escreva o título para criar a pasta no Drive</span>'
-      : !e.pasta ? `<button class="btn pequeno" data-ep-pasta="${esc(e.episodio)}"${d.podeEscrever ? '' : ' disabled'}>Criar pasta no Drive</button>`
-      : e.pastaDesatualizada ? `<button class="btn pequeno" data-ep-pasta="${esc(e.episodio)}"${d.podeEscrever ? '' : ' disabled'} title="hoje: ${esc(e.pasta.nome)}">Renomear a pasta</button>`
-      : e.pastaLink ? `<button class="btn sutil pequeno" data-ep-abrir="${esc(e.pastaLink)}">Pasta ↗</button>` : '';
-    const corte = andando ? `<span class="an-andando"><i class="pulso"></i>${esc(andando)}…</span>`
-      : feita ? `<button class="btn ${estado.epAberto === e.episodio ? '' : 'sutil '}pequeno" data-ep-ver="${esc(e.episodio)}">${estado.epAberto === e.episodio ? 'Fechar a análise' : 'Ver a análise'}</button>`
-      : noDrive ? `<button class="btn pequeno" data-analisar="${esc(e.episodio)}"${an.projeto ? '' : ' disabled'}>Analisar o corte</button>` : '';
-    return `<article class="ep${e.etapa === 'publicado' ? ' no-ar' : ''}" data-ep-solta="${esc(e.episodio)}">
-      <div class="ep-num">${esc(e.episodio)}</div>
-      <div class="ep-corpo">
-        <div class="ep-linha1"><input class="ep-titulo" data-ep-titulo="${esc(e.episodio)}" value="${esc(e.titulo)}" placeholder="Escreva o título do ${esc(e.episodio)}…">
-          <div class="ep-trilha">${ETAPAS_EP.map(([k, rot], i) => `<span class="${i < em ? 'feita' : i === em ? 'agora' : ''}" title="${rot}">${i === em ? rot : ''}</span>`).join('')}</div></div>
-        ${!e.titulo && (e.titulos.length || e.pauta?.titulo) ? `<div class="ep-sugestoes"><span class="yt-sobre">Usar</span>${[...new Set([e.pauta?.titulo, ...e.titulos].filter(Boolean))].slice(0, 4).map((t) => `<button class="yt-chip" data-ep-usar="${esc(e.episodio)}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
-        <div class="ep-pe"><div class="ep-tem">${tem.map((t) => `<span class="yt-chip">${esc(t)}</span>`).join('')}</div>
-          <div class="ep-acoes">${corte}${pasta}
-            ${e.pauta || e.pautaDoRoteiro ? `<button class="btn sutil pequeno" data-ep-pauta="${esc(e.pautaDoRoteiro || e.pauta.id)}">${e.temRoteiro ? 'Roteiro' : 'Pauta'}</button>` : ''}
-            <button class="btn sutil pequeno" data-ep-diretor="${esc(e.episodio)}">Diretor${e.conversa ? ` · ${e.conversa}` : ''}</button></div></div>
-        ${feita && estado.epAberto === e.episodio ? analiseCompacta(feita) : ''}
-      </div></article>`;
+    const pasta = estado.epCriando.has(e.episodio) ? '<button type="button" class="btn sutil pequeno" disabled>criando…</button>'
+      : !e.titulo ? '<span class="eo-falta">← escreva o título para criar a pasta no Drive</span>'
+      : !e.pasta ? `<button type="button" class="btn sutil pequeno" data-ep-pasta="${id}"${d.podeEscrever ? '' : ' disabled'}>Criar pasta no Drive</button>`
+        : e.pastaDesatualizada ? `<button type="button" class="btn sutil pequeno" data-ep-pasta="${id}"${d.podeEscrever ? '' : ' disabled'} title="hoje: ${esc(e.pasta.nome)}">Renomear a pasta</button>`
+          : e.pastaLink ? `<button type="button" class="btn sutil pequeno" data-ep-abrir="${esc(e.pastaLink)}" title="Abrir a pasta no Drive">Pasta ${icone('fora')}</button>` : '';
+    const corte = andando ? `<span class="eo-andando"><i class="pulso"></i>${esc(andando)}…</span>`
+      : feita ? `<button type="button" class="btn sutil pequeno" data-ep-ver="${id}" aria-expanded="${aberto}">${aberto ? 'Fechar a análise' : 'Ver a análise'}</button>`
+        : noDrive ? `<button type="button" class="btn pequeno" data-analisar="${id}"${an.projeto ? '' : ' disabled title="falta o motor de vídeo neste computador: instale em Vídeos curtos"'}>Analisar o corte</button>` : '';
+    const usar = !e.titulo && (e.titulos.length || e.pauta?.titulo) ? `<div class="eo-usar"><span>Usar</span>${[...new Set([e.pauta?.titulo, ...e.titulos].filter(Boolean))].slice(0, 4).map((t) => `<button type="button" class="btn sutil pequeno" data-ep-usar="${id}" data-t="${esc(t)}" title="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
+    return `<article class="eo" data-ep-solta="${id}" aria-label="Episódio ${esc(e.numero)}">
+      <b class="eo-num">${esc(e.numero)}</b>
+      <div class="eo-corpo"><input class="eo-titulo" data-ep-titulo="${id}" value="${esc(e.titulo)}" title="${esc(e.titulo)}" aria-label="Título do ${id}" placeholder="Escreva o título do ${id}…">
+        ${usar}${tem.length ? `<p class="eo-tem">${tem.map((t) => `<span>${esc(t)}</span>`).join('')}</p>` : ''}</div>
+      ${filmeDoEpisodio(e)}
+      <div class="eo-acoes">${corte}${pasta}
+        ${e.pauta || e.pautaDoRoteiro ? `<button type="button" class="btn sutil pequeno" data-ep-pauta="${esc(e.pautaDoRoteiro || e.pauta.id)}">${e.temRoteiro ? 'Roteiro' : 'Pauta'}</button>` : ''}
+        <button type="button" class="btn sutil pequeno" data-ep-diretor="${id}">Diretor${e.conversa ? ` · ${e.conversa}` : ''}</button></div>
+      ${feita && aberto ? analiseCompacta(feita) : ''}
+    </article>`;
   };
+  const prox = esc(d.proximo);
+  // o cartão novo nasce só na tela; vira episódio quando o título é escrito
+  const rascunho = estado.epRascunho ? `<article class="eo" id="ep-rascunho" aria-label="Episódio novo"><b class="eo-num">${prox.slice(1)}</b><div class="eo-corpo"><input class="eo-titulo" id="ep-rascunho-titulo" aria-label="Título do ${prox}" placeholder="O título do ${prox} — Enter para guardar"></div></article>` : '';
 
-  caixa.innerHTML = `
-    ${!d.podeEscrever ? `<div class="frase ep-aviso"><div><b>Para o app criar a pasta do episódio no Drive</b>, conecte o Google em Ajustes (uma vez). O app só <b>cria e renomeia pasta</b>.</div><button class="btn" id="ep-conectar">Ir aos Ajustes</button></div>` : ''}
-    <div class="ep-barra"><span class="mini">Arraste o vídeo editado (baixa resolução) em cima de um episódio para analisar o corte.</span>
-      <button class="btn pequeno" id="ep-novo">+ ${esc(d.proximo)}</button></div>
-    <div class="ep-lista">${d.lista.map(cartao).join('') || '<div class="vazio">Nenhum episódio ainda.</div>'}</div>`;
+  trocarSemPerder(caixa, `
+    <div class="ro-faixa"><h1>Episódios</h1><div class="ro-acoes"><button type="button" class="btn" id="ep-novo">+ ${prox}</button></div></div>
+    ${!d.podeEscrever ? '<div class="ms-avisos"><div class="ro-nota"><p><b>Para o app criar a pasta do episódio no Drive</b>, conecte o Google em Configurar (uma vez). O app só <b>cria e renomeia pasta</b>.</p><button type="button" class="btn" id="ep-conectar">Ir para Configurar</button></div></div>' : ''}
+    <p class="ro-sub">Arraste o vídeo editado (baixa resolução) em cima de um episódio para analisar o corte.</p>
+    <div class="eo-lista">${rascunho}${d.lista.map(cartao).join('')}</div>
+    ${!d.lista.length && !rascunho ? `<div class="ro-vazio">${pet('pensativo')}<div><h2>Nenhum episódio ainda.</h2><p>Clique em “+ ${prox}” e escreva o título: ele vira o nome da pasta no Drive.</p></div></div>` : ''}`);
+  caixa.dataset.pronta = '1';
 
-  const salvarTitulo = async (episodio, titulo) => { if (await tentar(() => api.episodioDefinir({ episodio, titulo }))) mostrarEpisodios(); };
-  caixa.querySelectorAll('[data-ep-titulo]').forEach((i) => {
-    const antes = i.value;
-    i.addEventListener('keydown', (ev) => ev.key === 'Enter' && i.blur());
-    i.addEventListener('blur', () => { const t = i.value.trim(); if (t && t !== antes) salvarTitulo(i.dataset.epTitulo, t); else i.value = antes; });
+  const redesenhar = () => { if (estado.tela === 'episodios') return mostrarEpisodios(); };
+  /*
+   * Guarda o título e redesenha. `apertou` diz o que o Enter deixou em foco. O respiro é para o clique:
+   * sair do campo clicando num botão salvava e trocava a tela antes de o dedo subir, e o clique se perdia.
+   */
+  const salvarTitulo = async (episodio, titulo, { respiro = 0, focar = false, aoGuardar = () => {} } = {}) => {
+    if (!(await tentar(() => api.episodioDefinir({ episodio, titulo })))) return false;
+    aoGuardar();
+    // o que foi guardado não é mais "digitado e não salvo"
+    const campo = caixa.querySelector(`[data-ep-titulo="${episodio}"]`);
+    if (campo) campo.value = campo.defaultValue = titulo;
+    if (respiro) await new Promise((r) => setTimeout(r, respiro));
+    await redesenhar();
+    if (focar && document.activeElement === document.body) caixa.querySelector(`[data-ep-titulo="${episodio}"]`)?.focus({ preventScroll: true });
+    return true;
+  };
+  // Enter guarda e fica no lugar; sair do campo também guarda. Redesenhar a tela não é sair do campo.
+  const ligarTitulo = (i, aoSair) => {
+    let enter = false;
+    i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing) { enter = true; i.blur(); } });
+    i.addEventListener('blur', () => { if (!caixa.trocando) aoSair(i.value.trim(), { respiro: enter ? 0 : 250, focar: enter }); enter = false; });
+  };
+  caixa.querySelectorAll('[data-ep-titulo]').forEach((i) => ligarTitulo(i, (t, como) => {
+    if (t && t !== i.defaultValue) salvarTitulo(i.dataset.epTitulo, t, como);
+    else if (!t) i.value = i.defaultValue;
+  }));
+  const novo = $('#ep-rascunho-titulo');
+  if (novo) ligarTitulo(novo, async (t, como) => {
+    if (estado.epGuardandoNovo) return;
+    if (!t) {
+      // o mesmo respiro: tirar o cartão no meio do clique movia a lista, e o clique caía no vazio
+      await new Promise((r) => setTimeout(r, 250));
+      const agora = $('#ep-rascunho-titulo');
+      if (!agora || agora.value.trim() || agora === document.activeElement) return;
+      estado.epRascunho = false;
+      $('#ep-rascunho').remove();
+      if (!d.lista.length) redesenhar();
+      return;
+    }
+    // o cartão e o texto só saem da tela depois de guardados
+    estado.epGuardandoNovo = salvarTitulo(d.proximo, t, { ...como, aoGuardar: () => { estado.epRascunho = false; const c = $('#ep-rascunho-titulo'); if (c) c.value = c.defaultValue; } });
+    try { await estado.epGuardandoNovo; } finally { estado.epGuardandoNovo = null; }
+  });
+  $('#ep-novo').addEventListener('click', async () => {
+    // com um título novo sendo guardado, este clique já é o do episódio seguinte
+    if (estado.epGuardandoNovo) await estado.epGuardandoNovo;
+    if (!$('#ep-rascunho')) { estado.epRascunho = true; await mostrarEpisodios(); }
+    $('main').scrollTop = 0;
+    $('#ep-rascunho-titulo')?.focus();
   });
   caixa.querySelectorAll('[data-ep-usar]').forEach((b) => b.addEventListener('click', () => salvarTitulo(b.dataset.epUsar, b.dataset.t)));
   caixa.querySelectorAll('[data-ep-pasta]').forEach((b) => b.addEventListener('click', async () => {
     const ep = b.dataset.epPasta;
     const campo = caixa.querySelector(`[data-ep-titulo="${ep}"]`);
     const digitado = campo?.value.trim() || '';
+    const rotulo = b.textContent;
     b.disabled = true;
     b.textContent = 'criando…';
     // o título digitado e ainda não salvo vai primeiro: o clique chega antes do salvar do campo,
     // e o app diria "defina o título" com o título escrito na tela
-    if (digitado && digitado !== campo.defaultValue.trim() && !(await tentar(() => api.episodioDefinir({ episodio: ep, titulo: digitado })))) return mostrarEpisodios();
-    if (!digitado && campo) { campo.focus(); campo.classList.add('falta'); erro(`Escreva o título do ${ep} aqui: ele vira o nome da pasta no Drive.`); b.disabled = false; b.textContent = 'Criar pasta no Drive'; return; }
+    if (digitado && digitado !== campo.defaultValue.trim() && !(await tentar(() => api.episodioDefinir({ episodio: ep, titulo: digitado })))) return redesenhar();
+    if (!digitado && campo) { campo.focus(); campo.classList.add('falta'); erro(`Escreva o título do ${ep} aqui: ele vira o nome da pasta no Drive.`); b.disabled = false; b.textContent = rotulo; return; }
+    // guardado fora da tela: salvar o título redesenha no meio, e o botão voltava a aceitar clique
+    estado.epCriando.add(ep);
     await tentar(() => api.episodioPasta({ episodio: ep }));
-    mostrarEpisodios();
+    estado.epCriando.delete(ep);
+    redesenhar();
   }));
   caixa.querySelectorAll('[data-ep-abrir]').forEach((b) => b.addEventListener('click', () => tentar(() => api.abrirLink({ link: b.dataset.epAbrir }))));
   caixa.querySelectorAll('[data-ep-diretor]').forEach((b) => b.addEventListener('click', () => { estado.conversa = b.dataset.epDiretor; ir('diretor'); }));
   caixa.querySelectorAll('[data-ep-pauta]').forEach((b) => b.addEventListener('click', () => { estado.pautaAberta = b.dataset.epPauta; ir('equipe'); }));
   caixa.querySelectorAll('[data-ep-ver]').forEach((b) => b.addEventListener('click', () => { estado.epAberto = estado.epAberto === b.dataset.epVer ? null : b.dataset.epVer; mostrarEpisodios(); }));
-  $('#ep-conectar')?.addEventListener('click', async (ev) => {
-    ev.target.disabled = true;
-    ev.target.textContent = 'aguardando o navegador…';
-    // a conexão do Google é uma só, e já escreve: conecta-se em Ajustes
-    ir('ajustes');
-  });
-  $('#ep-novo').addEventListener('click', () => {
-    // o cartão novo nasce só na tela; vira episódio quando o título é escrito
-    if ($('#ep-rascunho')) return $('#ep-rascunho input').focus();
-    $('.ep-lista').insertAdjacentHTML('afterbegin', `<article class="ep" id="ep-rascunho"><div class="ep-num">${esc(d.proximo)}</div><div class="ep-corpo"><input class="ep-titulo" placeholder="O título do ${esc(d.proximo)} — Enter para guardar"></div></article>`);
-    const i = $('#ep-rascunho input');
-    i.focus();
-    i.addEventListener('keydown', (ev) => ev.key === 'Enter' && i.blur());
-    i.addEventListener('blur', () => (i.value.trim() ? salvarTitulo(d.proximo, i.value.trim()) : $('#ep-rascunho').remove()));
-  });
+  // a conexão do Google é uma só, e já escreve: conecta-se em Ajustes
+  $('#ep-conectar')?.addEventListener('click', () => ir('ajustes'));
 
   // a análise do corte: pelo botão (do Drive) ou soltando o arquivo em cima do episódio
   const analisarEp = async (episodio, arquivo) => {
     const p = api.analisarEpisodio({ episodio, arquivo });
-    setTimeout(mostrarEpisodios, 300);
+    setTimeout(redesenhar, 300);
     if (await tentar(() => p)) estado.epAberto = episodio;
-    if (estado.tela === 'episodios') mostrarEpisodios();
+    redesenhar();
   };
   caixa.querySelectorAll('[data-analisar]').forEach((b) => b.addEventListener('click', () => analisarEp(b.dataset.analisar)));
   caixa.querySelectorAll('[data-ep-solta]').forEach((c) => {
     c.addEventListener('dragover', (ev) => { ev.preventDefault(); c.classList.add('sobre'); });
-    c.addEventListener('dragleave', () => c.classList.remove('sobre'));
+    // passar por cima de um botão do próprio cartão não é sair dele
+    c.addEventListener('dragleave', (ev) => { if (!c.contains(ev.relatedTarget)) c.classList.remove('sobre'); });
     c.addEventListener('drop', (ev) => {
       ev.preventDefault();
       c.classList.remove('sobre');
@@ -1547,8 +1949,9 @@ async function mostrarEpisodios() {
     await tentar(() => p);
     ir('shorts');
   }));
-  ligarCortes(caixa);
-  if (Object.keys(an.andando).length) setTimeout(() => estado.tela === 'episodios' && mostrarEpisodios(), 4000);
+  // a miniatura vem do Drive: sem internet ou sem capa, fica o quadro liso
+  $$('.eo-filme img', caixa).forEach((i) => i.addEventListener('error', () => i.remove(), { once: true }));
+  ligarDobras(caixa);
 }
 
 /*
@@ -1559,123 +1962,139 @@ async function mostrarEpisodios() {
 estado.radarNicho = null;
 estado.radarOnde = 'br';
 
-async function mostrarRadar() {
+const LINK_YT = (id) => `https://youtu.be/${id}`;
+
+/** Copiar, com o que vai ser copiado no nome: a lista tem vários iguais, um embaixo do outro. */
+const copiavel = (id, texto, rotulo = 'Copiar') => `<button type="button" class="btn sutil pequeno" id="${esc(id)}" data-copiar-canal="${esc(texto)}" aria-label="${rotulo}: ${esc(texto)}">${rotulo}</button>`;
+
+/** Um vídeo do ranking: a linha inteira abre no YouTube; copiar é um botão à parte, ao lado. */
+function linhaDoRanking(v, thumbs, maior) {
+  const curto = v.formato === 'curto';
+  return `<li><button type="button" class="re-video" id="re-v-${esc(v.id)}" data-yt-link="${esc(v.link)}" title="Abrir no YouTube">
+      <span class="re-thumb">${thumbs[v.id] ? `<img src="${thumbs[v.id]}" alt="">` : ''}</span>
+      <span class="re-dados"><strong title="${esc(v.titulo)}">${esc(v.titulo)}</strong>
+        <small>${esc(v.canal)} · ${v.inscritos === null ? 'inscritos ocultos' : `${mil(v.inscritos)} inscritos`} · ${v.formato === 'curto' ? 'Short' : `${Math.round(v.segundos / 60)} min`} · ${mil(v.views)} views</small>
+        <i class="re-barra${curto ? ' curto' : ''}" style="width:${Math.max(2, (v.foraDaCurva / maior) * 100).toFixed(1)}%"></i></span>
+      <b>${num(v.foraDaCurva, v.foraDaCurva >= 10 ? 0 : 1)}×</b></button>
+    ${copiavel(`re-c-${v.id}`, v.titulo, 'Copiar título')}</li>`;
+}
+
+/** Uma ideia pronta para usar: a do agente (com onde encaixa) ou a novidade que veio de fora. */
+function ideiaDoRadar(u, k, thumbs, videos) {
+  const id = (u.ids || [])[0];
+  return `<article class="re-ideia">
+    ${id ? `<button type="button" class="re-thumb" tabindex="-1" data-yt-link="${esc(LINK_YT(id))}" aria-label="Ver a referência" title="${esc(videos.get(id)?.titulo || 'Abrir no YouTube')}">${thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : ''}</button>` : '<span class="re-thumb"></span>'}
+    <div>${u.chip ? `<span class="re-chip${u.fora ? ' fora' : ''}">${esc(u.chip)}</span>` : ''}
+      <h3>${dobrado(u.cabeca, 'ideia')}</h3>${u.apoio ? `<p>${dobrado(u.apoio, 'como')}</p>` : ''}
+      <div class="re-botoes"><button type="button" class="btn pequeno" id="re-d-${k}" data-rf-diretor="${esc(u.cabeca)}">Levar ao Diretor</button>
+        ${id ? `<button type="button" class="btn sutil pequeno" id="re-r-${k}" data-yt-link="${esc(LINK_YT(id))}">Ver a referência</button>` : ''}</div></div>
+  </article>`;
+}
+
+/** Um tema já avaliado: a nota à vista, o porquê e o título sugerido dentro. */
+function temaAvaliado(t) {
+  const av = t.analise?.avaliacao || {};
+  const n = Math.round(av.nota || 0);
+  return `<details class="re-tema" data-dobra="tema-${esc(t.tema)}"><summary><b class="re-nota ${n >= 7 ? 'boa' : n >= 5 ? 'media' : 'fraca'}">${esc(av.nota ?? '—')}</b><span>${esc(t.tema)}${av.veredito ? `<small>${esc(av.veredito)}</small>` : ''}</span></summary>
+    <div>${av.por_que ? `<p>${esc(av.por_que)}</p>` : ''}
+      ${av.titulo_sugerido ? `<div class="re-copia"><p><b>${esc(av.titulo_sugerido)}</b></p>${copiavel(`re-t-${t.tema}`.replace(/[^\p{L}\p{N}-]/gu, '-'), av.titulo_sugerido)}</div>` : ''}
+      ${av.thumb_sugerida ? `<p class="re-fraco">Thumb: ${esc(av.thumb_sugerida)}</p>` : ''}</div></details>`;
+}
+
+async function mostrarRadar({ relogio = false } = {}) {
   const caixa = $(`#caixa-${estado.tela}`);
   const d = await tentar(() => api.radar());
-  if (!d || estado.tela !== 'radar' || !caixa) return;
+  if (estado.tela !== 'radar' || !caixa) return;
+  if (!d) return leituraFalhou(caixa, 'Referências', mostrarRadar, { relogio: 'relogioRadar', assinatura: 'radarAssinatura', ms: 3000 });
   const r = d.radar;
   const a = r?.analise || {};
   const nichos = r ? r.nichos : [];
   const nicho = nichos.find((n) => n.id === estado.radarNicho) || nichos[0];
-  const videos = new Map((r?.nichos || []).flatMap((n) => Object.keys(PRATELEIRA).flatMap((k) => (n[k] || []).map((v) => [v.id, { ...v, nicho: n.id }]))));
+  const onde = estado.radarOnde;
+
+  // um relógio só, e ele só redesenha quando a varredura mudou de passo: antes, o tema que
+  // estivesse sendo digitado sumia a cada 3 s
+  clearTimeout(estado.relogioRadar);
+  if (d.andando) marcarRelogio('relogioRadar', mostrarRadar, 3000);
+  const assinatura = JSON.stringify([r, d.temas, Object.keys(d.thumbs).length, d.andando, d.temChave, nicho?.id, onde]);
+  if (relogio && estado.radarAssinatura === assinatura) return;
+  estado.radarAssinatura = assinatura;
+
+  const videos = new Map((r?.nichos || []).flatMap((n) => PRATELEIRAS.flatMap((k) => (n[k] || []).map((v) => [v.id, { ...v, nicho: n.id }]))));
   // análise antiga não dizia o nicho: descobre pelo vídeo de referência
   const doNicho = (x) => (x.nicho ? x.nicho === nicho.id : (x.ids || []).some((id) => videos.get(id)?.nicho === nicho.id));
-  const onde = estado.radarOnde;
   const lista = nicho ? [...(nicho[`${onde}Longo`] || []), ...(nicho[`${onde}Curto`] || [])].sort((x, y) => y.foraDaCurva - x.foraDaCurva).slice(0, 8) : [];
   const maior = Math.max(1, ...lista.map((v) => v.foraDaCurva));
   const usar = nicho ? [...(a.ideias || []).filter(doNicho).map((i) => ({ cabeca: i.ideia, apoio: i.como, chip: i.encaixe, ids: i.ids })), ...(a.novidades || []).filter(doNicho).map((n) => ({ cabeca: n.novidade, apoio: n.como_trazer, chip: 'de fora', fora: true, ids: n.ids }))] : [];
-  const mini = (id) => (d.thumbs[id] ? `<img src="${d.thumbs[id]}" alt="" data-yt-link="${esc(`https://youtu.be/${id}`)}" title="${esc(videos.get(id)?.titulo || 'Abrir no YouTube')}">` : '');
+  const travado = d.andando || !d.temChave ? ' disabled' : '';
 
-  caixa.innerHTML = `
-    <div class="rf-topo">
-      <div class="rf-nichos">${nichos.map((n) => `<button class="${n === nicho ? 'on' : ''}" data-rd-nicho="${esc(n.id)}">${esc(n.nome)}</button>`).join('')}</div>
-      <div class="rf-acoes"><span class="mini">${d.andando ? `<i class="pulso"></i> ${esc(d.andando)}…` : r ? `varrido ${quandoFoi(r.em)}` : ''}</span>
-        <button class="btn sutil pequeno" id="rd-atualizar"${d.andando || !d.temChave ? ' disabled' : ''}>${r ? 'Varrer de novo' : 'Varrer agora'}</button></div>
+  const vale = `<section class="re-vale"><h2>Vale gravar sobre isso?</h2>
+      <div class="re-avaliar"><input id="rd-tema" aria-label="Tema para avaliar" placeholder="ex.: como montar uma mesa de jantar"><button type="button" class="btn sutil" id="rd-avaliar"${travado}>Avaliar</button></div>
+      ${d.temas.map(temaAvaliado).join('') || '<p class="re-fraco">Escreva um tema: o app mede a procura e a concorrência no YouTube e dá uma nota de 0 a 10.</p>'}</section>`;
+  // com muitas ideias, a coluna da direita passava uma tela inteira do ranking: a avaliação desce para a esquerda
+  const valeAoLado = usar.length < 3;
+  trocarSemPerder(caixa, `
+    <div class="ro-faixa"><h1>Referências</h1><div class="ro-acoes re-acoes"><p role="status">${d.andando ? `<i class="pulso"></i> ${esc(d.andando)}…` : r ? `varrido ${quandoFoi(r.em)}` : ''}</p>
+      <button type="button" class="btn" id="rd-atualizar"${travado}>${r ? 'Varrer de novo' : 'Varrer agora'}</button></div></div>
+    ${d.temChave ? '' : '<div class="ms-avisos"><div class="ro-nota"><p><b>Para varrer e avaliar, falta a chave do YouTube.</b> Ela é sua e fica neste computador.</p><button type="button" class="btn" id="rd-chave">Pôr a chave</button></div></div>'}
+    ${!nicho ? `<p class="ro-sub">o que está viralizando no nicho — referência, não cópia</p>
+    <div class="ro-vazio">${pet(d.andando ? 'trabalhando' : 'surpreso')}<div><h2>${d.andando ? 'Buscando os vídeos.' : d.temChave ? 'Clique em “Varrer agora”.' : 'Nenhuma varredura ainda.'}</h2><p>O app busca os vídeos fora da curva nos seus nichos, olha as thumbs e diz o que dá para usar.</p></div></div>
+    <div class="re-so">${vale}</div>` : `
+    <div class="re-nichos" role="group" aria-label="Nicho">${nichos.map((n) => `<button type="button" class="${n === nicho ? 'on' : ''}" aria-pressed="${n === nicho}" data-rd-nicho="${esc(n.id)}">${esc(n.nome)}</button>`).join('')}<p>o que está viralizando no nicho — referência, não cópia</p></div>
+    ${a.resumo ? `<div class="re-resumo">${dobrado(a.resumo, 'resumo')}</div>` : ''}
+    <div class="re-corpo">
+      <section aria-labelledby="re-h-curva"><div class="re-cabeca"><h2 id="re-h-curva">Quem está fora da curva</h2>
+          <div class="re-botoes" role="group" aria-label="De onde são os vídeos">${[['br', 'Brasil'], ['mundo', 'Lá fora']].map(([k, nome]) => `<button type="button" class="btn pequeno${onde === k ? '' : ' sutil'}" aria-pressed="${onde === k}" data-rd-onde="${k}">${nome}</button>`).join('')}</div></div>
+        ${lista.length ? `<ol class="re-ranking">${lista.map((v) => linhaDoRanking(v, d.thumbs, maior)).join('')}</ol>
+        <p class="re-legenda"><span><i></i>vídeo</span><span><i class="curto"></i>Short</span><span>× = views ÷ inscritos do canal: quanto o vídeo passou do tamanho de quem postou</span></p>`
+    : `<p class="re-fraco">Nenhum vídeo ${onde === 'br' ? 'em português' : 'de fora'} passou do corte neste nicho. Veja ${onde === 'br' ? '“Lá fora”' : '“Brasil”'}.</p>`}${valeAoLado ? '' : vale}</section>
+      <aside><section><h2>Para usar agora <small>${usar.length} ${usar.length === 1 ? 'ideia' : 'ideias'} em ${esc(nicho.nome)}</small></h2>
+          ${usar.map((u, k) => ideiaDoRadar(u, k, d.thumbs, videos)).join('') || '<p class="re-fraco">Nada marcado para este nicho nesta varredura.</p>'}</section>
+        ${valeAoLado ? vale : ''}</aside>
     </div>
+    <div class="re-tres">
+      <section><h2>Títulos que funcionam</h2><ul>${(a.titulos || []).map((t, k) => `<li><div class="re-copia"><p><b>${esc(t.modelo || t.padrao)}</b>${t.modelo ? `<small>${esc(t.padrao)}</small>` : ''}</p>${t.modelo ? copiavel(`re-m-${k}`, t.modelo) : ''}</div>${t.como_usar ? dobrado(t.como_usar, 'título') : ''}</li>`).join('') || '<li class="re-fraco">nada nesta varredura</li>'}</ul></section>
+      <section><h2>Thumbs que funcionam</h2><ul>${(a.thumbs || []).map((t, k) => `<li><p><b>${esc(t.padrao)}</b></p>${t.como_usar ? dobrado(t.como_usar, 'thumb') : ''}
+          <div class="re-exemplos">${(t.exemplos || []).slice(0, 2).filter((id) => d.thumbs[id]).map((id) => `<button type="button" class="re-thumb" id="re-e-${k}-${esc(id)}" data-yt-link="${esc(LINK_YT(id))}" aria-label="Abrir o exemplo: ${esc(videos.get(id)?.titulo || 'no YouTube')}" title="${esc(videos.get(id)?.titulo || 'Abrir no YouTube')}"><img src="${d.thumbs[id]}" alt=""></button>`).join('')}</div></li>`).join('') || '<li class="re-fraco">nada nesta varredura</li>'}</ul></section>
+      <section><h2>Canais para seguir</h2><ul>${(a.canais || []).map((c, k) => `<li><button type="button" class="re-canal" id="re-k-${k}" data-yt-link="${esc(c.link)}" title="Abrir o canal"><strong>${esc(c.canal)}</strong>${c.por_que ? `<small>${esc(c.por_que)}</small>` : ''}</button></li>`).join('') || '<li class="re-fraco">nada nesta varredura</li>'}</ul></section>
+    </div>`}`);
+  caixa.dataset.pronta = '1';
 
-    ${!r ? '<div class="vazio">Clique em "Varrer agora": o app busca os vídeos fora da curva nos seus nichos, olha as thumbs e diz o que dá para usar.</div>' : `
-    <div class="rf-resumo">${curto(a.resumo, 2)}</div>
-
-    <section class="rf-secao">
-      <div class="rf-cabeca"><h3>Para usar agora</h3><span class="mini">${usar.length} ideia(s) em ${esc(nicho.nome)}</span></div>
-      ${usar.length ? `<div class="rf-usar">${usar.map((u) => `<article class="rf-ideia${u.fora ? ' fora' : ''}">
-        <div class="rf-ideia-thumb">${mini((u.ids || [])[0])}</div>
-        <div class="rf-ideia-corpo"><span class="yt-chip">${esc(u.chip || '')}</span>
-          <b>${curto(u.cabeca, 2)}</b>${u.apoio ? `<p>${curto(u.apoio, 2)}</p>` : ''}
-          <div class="linha-btn"><button class="btn pequeno" data-rf-diretor="${esc(u.cabeca)}">Levar ao Diretor</button>
-            ${(u.ids || [])[0] ? `<button class="btn sutil pequeno" data-yt-link="${esc(`https://youtu.be/${u.ids[0]}`)}">Ver a referência</button>` : ''}</div>
-        </div></article>`).join('')}</div>` : '<div class="mini">Nada marcado para este nicho nesta varredura.</div>'}
-    </section>
-
-    <section class="rf-secao">
-      <div class="rf-cabeca"><h3>Quem está fora da curva</h3>
-        <div class="rf-onde"><button class="${onde === 'br' ? 'on' : ''}" data-rd-onde="br">Brasil</button><button class="${onde === 'mundo' ? 'on' : ''}" data-rd-onde="mundo">Lá fora</button></div></div>
-      ${lista.length ? `<div class="rf-ranking">${lista.map((v) => `<div class="rf-linha" data-yt-link="${esc(v.link)}" title="Abrir no YouTube">
-        <div class="rf-linha-thumb">${d.thumbs[v.id] ? `<img src="${d.thumbs[v.id]}" alt="">` : ''}</div>
-        <div class="rf-linha-meio"><div class="rf-linha-titulo">${esc(v.titulo)}</div>
-          <div class="cn-barra${v.formato === 'curto' ? ' curto' : ''}"><i style="width:${Math.max(2, (v.foraDaCurva / maior) * 100).toFixed(1)}%"></i></div>
-          <div class="mini">${esc(v.canal)} · ${v.inscritos === null ? 'inscritos ocultos' : `${mil(v.inscritos)} inscritos`} · ${v.formato === 'curto' ? 'Short' : `${Math.round(v.segundos / 60)} min`}</div></div>
-        <div class="rf-linha-num"><b>${num(v.foraDaCurva, v.foraDaCurva >= 10 ? 0 : 1)}×</b><span>${mil(v.views)} views</span></div>
-        <button class="btn sutil pequeno" data-copiar-canal="${esc(v.titulo)}" data-parar>Copiar título</button>
-      </div>`).join('')}</div>
-      <div class="cn-legenda"><span><i></i>vídeo</span><span><i class="curto"></i>Short</span><span class="mini">× = views ÷ inscritos do canal: quanto o vídeo passou do tamanho de quem postou</span></div>`
-      : `<div class="mini">Nenhum vídeo ${onde === 'br' ? 'em português' : 'de fora'} passou do corte neste nicho. Veja ${onde === 'br' ? '"Lá fora"' : '"Brasil"'}.</div>`}
-    </section>
-
-    <div class="rf-duas">
-      <section class="rf-secao">
-        <div class="rf-cabeca"><h3>Títulos que funcionam</h3></div>
-        ${(a.titulos || []).map((t) => `<div class="rf-padrao"><div class="yt-sobre">${esc(t.padrao)}</div>
-          ${t.modelo ? `<div class="rf-modelo"><span>${esc(t.modelo)}</span><button class="btn sutil pequeno" data-copiar-canal="${esc(t.modelo)}">Copiar</button></div>` : ''}
-          <div class="mini">${curto(t.como_usar, 2)}</div></div>`).join('')}
-      </section>
-      <section class="rf-secao">
-        <div class="rf-cabeca"><h3>Thumbs que funcionam</h3></div>
-        ${(a.thumbs || []).map((t) => `<div class="rf-padrao rf-thumbs"><div class="rf-thumbs-imgs">${(t.exemplos || []).slice(0, 2).map(mini).join('')}</div>
-          <div><b>${curto(t.padrao, 2)}</b><div class="mini">${curto(t.como_usar, 2)}</div></div></div>`).join('')}
-      </section>
-    </div>
-
-    <section class="rf-secao">
-      <div class="rf-cabeca"><h3>Canais para seguir</h3></div>
-      <div class="rf-canais">${(a.canais || []).map((c) => `<button class="rf-canal" data-yt-link="${esc(c.link)}" title="Abrir o canal"><b>${esc(c.canal)}</b><span>${curto(c.por_que, 2)}</span></button>`).join('')}</div>
-    </section>`}
-
-    <section class="rf-secao">
-      <div class="rf-cabeca"><h3>Vale gravar sobre isso?</h3>
-        <div class="rf-avaliar"><input id="rd-tema" placeholder="ex.: como montar uma mesa de jantar"><button class="btn pequeno" id="rd-avaliar"${d.andando || !d.temChave ? ' disabled' : ''}>Avaliar</button></div></div>
-      ${d.temas.map((t) => {
-        const av = t.analise?.avaliacao || {};
-        const n = Math.round(av.nota || 0);
-        return `<details class="rf-tema"><summary><span class="rd-nota n${n >= 7 ? 'boa' : n >= 5 ? 'media' : 'fraca'}">${esc(av.nota ?? '—')}</span><b>${esc(t.tema)}</b><span class="yt-chip">${esc(av.veredito || '')}</span></summary>
-          <p>${esc(av.por_que || '')}</p>
-          ${av.titulo_sugerido ? `<div class="rf-modelo"><span>${esc(av.titulo_sugerido)}</span><button class="btn sutil pequeno" data-copiar-canal="${esc(av.titulo_sugerido)}">Copiar</button></div>` : ''}
-          ${av.thumb_sugerida ? `<div class="mini">Thumb: ${esc(av.thumb_sugerida)}</div>` : ''}</details>`;
-      }).join('') || '<div class="mini">Escreva um tema: o app mede a procura e a concorrência no YouTube e dá uma nota de 0 a 10.</div>'}
-    </section>`;
-
-  $('#rd-atualizar').addEventListener('click', async () => {
+  const redesenhar = () => { if (estado.tela === 'radar') return mostrarRadar(); };
+  $('#rd-atualizar').addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
     const p = api.radarAtualizar();
-    setTimeout(mostrarRadar, 300);
+    setTimeout(redesenhar, 300);
     await tentar(() => p);
-    mostrarRadar();
+    redesenhar();
   });
   const avaliar = async () => {
     const tema = $('#rd-tema').value.trim();
     if (tema.length < 3) return erro('diga o tema a avaliar');
     const p = api.radarTema({ tema });
-    setTimeout(mostrarRadar, 300);
-    await tentar(() => p);
-    mostrarRadar();
+    setTimeout(redesenhar, 300);
+    // deu certo: o tema virou uma linha da lista e o campo fica livre; se falhou, o texto continua lá
+    const foi = await tentar(() => p);
+    const campo = $('#rd-tema');
+    if (foi && campo?.value.trim() === tema) campo.value = '';
+    redesenhar();
   };
   $('#rd-avaliar').addEventListener('click', avaliar);
-  $('#rd-tema').addEventListener('keydown', (e) => e.key === 'Enter' && avaliar());
-  caixa.querySelectorAll('[data-rd-nicho]').forEach((b) => b.addEventListener('click', () => { estado.radarNicho = b.dataset.rdNicho; mostrarRadar(); }));
-  caixa.querySelectorAll('[data-rd-onde]').forEach((b) => b.addEventListener('click', () => { estado.radarOnde = b.dataset.rdOnde; mostrarRadar(); }));
-  caixa.querySelectorAll('[data-parar]').forEach((b) => b.addEventListener('click', (ev) => ev.stopPropagation()));
+  $('#rd-tema').addEventListener('keydown', (e) => e.key === 'Enter' && !e.isComposing && avaliar());
+  $('#rd-chave')?.addEventListener('click', () => { estado.passoConfigurar = 'youtube'; ir('ajustes'); });
+  $$('[data-rd-nicho]', caixa).forEach((b) => b.addEventListener('click', () => { estado.radarNicho = b.dataset.rdNicho; mostrarRadar(); }));
+  $$('[data-rd-onde]', caixa).forEach((b) => b.addEventListener('click', () => { estado.radarOnde = b.dataset.rdOnde; mostrarRadar(); }));
   // a ideia vai para a conversa geral já escrita: é só apertar Enter (ou mudar o texto)
-  caixa.querySelectorAll('[data-rf-diretor]').forEach((b) => b.addEventListener('click', () => {
+  $$('[data-rf-diretor]', caixa).forEach((b) => b.addEventListener('click', () => {
     estado.dirRascunho = `Quero usar esta referência no canal: "${b.dataset.rfDiretor}". Em qual episódio encaixa e o que eu gravo?`;
     estado.conversa = 'geral';
     ir('diretor');
   }));
   ligarCopiar(caixa);
   ligarLinksYoutube(caixa);
-  ligarCortes(caixa);
-  if (d.andando) setTimeout(() => estado.tela === 'radar' && mostrarRadar(), 3000);
+  ligarDobras(caixa);
 }
 
-/** A última falha de um agente, à vista até dar certo ou ser fechada (o aviso comum some em 6 s). */
 // ── a Equipe do canal ──
 
 /*
@@ -1684,29 +2103,34 @@ async function mostrarRadar() {
  * quando ele termina.
  */
 const EQUIPE = [
-  { agente: 'leitura', nome: 'Leitura', papel: 'os números do canal, se você os trouxer', sigla: 'Le' },
-  { agente: 'pauta', nome: 'Pauta', papel: 'o próximo capítulo da série', sigla: 'Pa' },
-  { agente: 'roteiro', nome: 'Roteiro', papel: 'cenas, fala e teleprompter', sigla: 'Ro', porPauta: true },
-  { agente: 'titulos', nome: 'Títulos', papel: 'títulos com emoji e thumbs', sigla: 'Ti', porPauta: true },
-  { agente: 'busca', nome: 'Busca', papel: 'hashtags e título que atraem', sigla: 'Bu', porPauta: true },
-  { agente: 'cortes', nome: 'Cortes', papel: 'propõe os trechos (tela Vídeos curtos)', sigla: 'Sh', porPauta: true },
+  { agente: 'leitura', nome: 'Leitura', papel: 'os números do canal, se você os trouxer' },
+  { agente: 'pauta', nome: 'Pauta', papel: 'o próximo capítulo da série' },
+  { agente: 'roteiro', nome: 'Roteiro', papel: 'cenas, fala e teleprompter', porPauta: true },
+  { agente: 'titulos', nome: 'Títulos', papel: 'títulos com emoji e thumbs', porPauta: true },
+  { agente: 'busca', nome: 'Busca', papel: 'hashtags e título que atraem', porPauta: true },
+  { agente: 'cortes', nome: 'Cortes', papel: 'propõe os trechos (tela Vídeos curtos)', porPauta: true },
 ];
 // "Refazer" sozinho é ambíguo: no cartão da pauta ficariam dois lado a lado
 const REFAZER = { leitura: 'Refazer', pauta: 'Novas pautas', comunidade: 'Sugerir de novo', roteiro: 'Refazer roteiro', titulos: 'Refazer títulos', busca: 'Medir de novo', cortes: 'Propor de novo' };
 
+/** Redesenha a tela aberta. Não é chegar numa tela: no Diretor, quem relia o começo ia parar no fim. */
+const redesenharTela = () => (estado.tela === 'diretor' ? mostrarDiretor() : CARREGAR[estado.tela]?.());
+
 async function chamarAgente(agente, extra = {}) {
   const promessa = api.canalRodar({ agente, ...extra });
   // redesenha já com o agente "trabalhando" (o main marca antes de começar)
-  setTimeout(() => CARREGAR[estado.tela]?.(), 150);
+  setTimeout(redesenharTela, 150);
   const r = await tentar(() => promessa);
   if (r?.vazio) erro(r.motivo);
-  CARREGAR[estado.tela]?.();
+  redesenharTela();
 }
 
+/** Trabalhando nisto agora? A Busca é registrada sem a pauta: enquanto ela roda, vale para todas. */
+const agenteOcupado = (rodando, agente, pautaId) => rodando.includes(pautaId && agente !== 'busca' ? `${agente}:${pautaId}` : agente);
+
 function botaoAgente(c, agente, rotulo, { pautaId, classe = 'btn', jaTem = false } = {}) {
-  const chave = pautaId ? `${agente}:${pautaId}` : agente;
-  const ocupado = c.rodando.includes(chave);
-  return `<button class="${classe}${ocupado ? ' trabalhando' : ''}" data-agente="${agente}"${pautaId ? ` data-pauta="${esc(pautaId)}"` : ''}${ocupado || c.semClaude ? ' disabled' : ''}>${ocupado ? 'trabalhando…' : jaTem ? REFAZER[agente] : rotulo}</button>`;
+  const ocupado = agenteOcupado(c.rodando, agente, pautaId);
+  return `<button type="button" class="${classe}${ocupado ? ' trabalhando' : ''}" data-agente="${agente}"${pautaId ? ` data-pauta="${esc(pautaId)}"` : ''}${ocupado || c.semClaude ? ' disabled' : ''}>${ocupado ? 'trabalhando…' : jaTem ? REFAZER[agente] : rotulo}</button>`;
 }
 
 /** Quando cada agente entregou pela última vez: é o que a escalação mostra. */
@@ -1715,133 +2139,135 @@ function ultimaEntrega(c, agente) {
   if (agente === 'pauta') return c.pautas?.em;
   const onde = { comunidade: 'respostas', roteiro: 'roteiros', titulos: 'titulos', busca: 'busca', cortes: 'shorts' }[agente];
   const datas = Object.values(c[onde] || {});
-  return datas.map((x) => x.em).sort().pop();
+  return datas.map((x) => x.em || x.criadoEm).filter(Boolean).sort().pop();
 }
 
-const fonte = (f) => `<span class="yt-fonte">${esc(f)}</span>`;
+const fonte = (f) => `<small class="pt-fonte">${esc({ youtube: 'YouTube', episodios: 'episódios' }[f] || f)}</small>`;
+
+/** As falhas que são desta tela; a do Cortes e as de cada vídeo curto aparecem em Vídeos curtos. */
+const falhasDaTela = (falhas) => Object.keys(falhas || {}).map((chave) => [chave, EQUIPE.find((m) => m.agente !== 'cortes' && m.agente === chave.split(':')[0])]).filter(([, m]) => m);
 
 /*
- * A análise do vídeo editado: do Drive (1. Editado!) ou arrastado. O que ela descobre vai para o
- * Diretor e o roteirista, e dá os 3 Shorts do episódio.
+ * Os créditos do filme: quem trabalhou, no quê e quando. A pessoa aprova e decide; ninguém aqui publica.
  */
-async function mostrarEquipe() {
+function creditosDaEquipe(c) {
+  return `<aside class="pt-equipe"><h2>Sua equipe</h2>
+    <ul>${EQUIPE.map((m) => {
+      const ocupado = c.rodando.some((k) => k === m.agente || k.startsWith(`${m.agente}:`));
+      const em = ultimaEntrega(c, m.agente);
+      return `<li><div><b>${m.nome}</b><span>${m.papel}</span><small${ocupado ? ' class="ocupado"' : ''}>${ocupado ? '<i class="pulso"></i>trabalhando' : em ? quandoFoi(em) : 'ainda não'}</small></div>${m.porPauta ? '' : botaoAgente(c, m.agente, 'Rodar', { jaTem: !!em, classe: 'btn sutil pequeno' })}</li>`;
+    }).join('')}</ul>
+    <p>Roteiro, Títulos e Busca trabalham a partir de uma pauta (a Busca também conserta os títulos dos Shorts que só têm hashtag). Ninguém publica nada: você revisa e decide.</p></aside>`;
+}
+
+function leituraDaSemana(c) {
+  const l = c.leitura;
+  if (!l) return `<section class="pt-leitura"><h2>O que o canal está dizendo sobre o negócio?</h2>
+    <p class="pt-texto">A Leitura olha os números do canal e devolve o que aconteceu e a única coisa a fazer. Ela precisa do arquivo de números (opcional, em Configurar).</p>
+    ${botaoAgente(c, 'leitura', 'Fazer a leitura')}</section>`;
+  return `<section class="pt-leitura"><p class="pt-rotulo">Leitura da semana · ${quandoFoi(l.em)}</p>
+    <h2>${esc(l.manchete)}</h2>
+    <div class="pt-unica"><h3>A única coisa a fazer</h3><p>${esc(l.recomendacao.acao)}</p><p class="pt-porque">${esc(l.recomendacao.por_que)}</p></div>
+    <ul class="pt-fatos">${l.fatos.map((f) => `<li>${esc(f.fato)} ${fonte(f.fonte)}</li>`).join('')}</ul>
+    <p class="pt-texto"><b>Canal × negócio</b> ${esc(l.canal_x_negocio)}</p>
+    ${l.cuidado ? `<p class="pt-texto"><b>Cuidado ao concluir:</b> ${esc(l.cuidado)}</p>` : ''}</section>`;
+}
+
+/*
+ * As pautas e roteiros: a leitura da semana, as pautas como claquetes de um filme que
+ * ainda não foi gravado, e a folha do roteiro da pauta aberta, com os títulos e a busca ao lado.
+ */
+async function mostrarEquipe({ relogio = false } = {}) {
   const caixa = $(`#caixa-${estado.tela}`);
   const c = await tentar(() => api.canal());
-  if (!c || estado.tela !== 'equipe' || !caixa) return;
-  const l = c.leitura;
+  if (estado.tela !== 'equipe' || !caixa) return;
+  if (!c) return leituraFalhou(caixa, 'Pautas e roteiros', mostrarEquipe, { relogio: 'relogioEquipe', assinatura: 'equipeAssinatura', ms: 4000 });
   const pautas = c.pautas?.lista || [];
   if (!estado.pautaAberta || !pautas.some((p) => p.id === estado.pautaAberta)) estado.pautaAberta = c.pautas?.recomendada || pautas[0]?.id || null;
   const aberta = pautas.find((p) => p.id === estado.pautaAberta);
 
-  caixa.innerHTML = `
-    ${c.semClaude ? '<div class="frase atencao">A equipe trabalha pelo Claude Code instalado neste computador (a sua assinatura, sem chave de API). Instale e faça login uma vez no terminal: <b>claude</b>.</div>' : ''}
-    <div class="yt-equipe">
-      <section class="yt-leitura">
-        <div class="yt-sobre">Leitura da semana${l ? ` · ${quandoFoi(l.em)}` : ''}</div>
-        ${l ? `
-          <h2 class="yt-manchete">${esc(l.manchete)}</h2>
-          <div class="yt-acao"><div class="yt-sobre">A única coisa a fazer</div><div class="yt-acao-texto">${esc(l.recomendacao.acao)}</div><div class="yt-acao-porque">${esc(l.recomendacao.por_que)}</div></div>
-          <ol class="yt-fatos">${l.fatos.map((f) => `<li><span>${esc(f.fato)}</span>${fonte(f.fonte)}</li>`).join('')}</ol>
-          <div class="yt-cruzamento"><div class="yt-sobre">Canal × negócio</div>${esc(l.canal_x_negocio)}</div>
-          ${l.cuidado ? `<div class="yt-cuidado"><b>Cuidado ao concluir:</b> ${esc(l.cuidado)}</div>` : ''}`
-        : `<h2 class="yt-manchete apagada">O que o canal está dizendo sobre o negócio?</h2>
-           <p class="yt-texto">A Leitura olha os números do canal e devolve o que aconteceu e a única coisa a fazer. Ela precisa do arquivo de números (opcional, em Configurar).</p>
-           ${botaoAgente(c, 'leitura', 'Fazer a leitura')}`}
-      </section>
+  // se algum agente ainda está trabalhando, confere de novo daqui a pouco; só redesenha se mudou
+  clearTimeout(estado.relogioEquipe);
+  if (c.rodando.length) marcarRelogio('relogioEquipe', mostrarEquipe, 4000);
+  const assinatura = JSON.stringify([c, estado.pautaAberta]);
+  if (relogio && estado.equipeAssinatura === assinatura) return;
+  estado.equipeAssinatura = assinatura;
 
-      <aside class="yt-escalacao">
-        <div class="yt-sobre">Sua equipe</div>
-        ${EQUIPE.map((m) => {
-          const ocupado = c.rodando.some((k) => k === m.agente || k.startsWith(`${m.agente}:`));
-          const em = ultimaEntrega(c, m.agente);
-          return `<div class="yt-membro${ocupado ? ' ocupado' : ''}">
-            <div class="yt-sigla">${m.sigla}</div>
-            <div class="yt-membro-txt"><b>${m.nome}</b><span>${m.papel}</span></div>
-            <div class="yt-membro-estado">${ocupado ? '<i class="pulso"></i>trabalhando' : em ? `<i class="ok"></i>${quandoFoi(em)}` : '<i></i>ainda não'}</div>
-            ${m.porPauta ? '' : botaoAgente(c, m.agente, 'Rodar', { jaTem: !!em, classe: 'btn sutil pequeno' })}
-          </div>`;
-        }).join('')}
-        <div class="mini yt-escalacao-nota">Roteiro, Títulos e Busca trabalham a partir de uma pauta (a Busca também conserta os títulos dos Shorts que só têm hashtag). Ninguém publica nada: você revisa e decide.</div>
-      </aside>
+  const avisos = falhasDaTela(c.falhas).map(([chave, m]) => faixaDeFalha(c.falhas, chave, `O agente ${m.nome}`)).join('');
+  trocarSemPerder(caixa, `
+    <div class="ro-faixa"><h1>Pautas e roteiros</h1></div>
+    <div class="ms-avisos">${c.semClaude ? '<div class="ro-falha" role="alert"><div><b>!</b><p>A equipe trabalha pelo Claude Code instalado neste computador (a sua assinatura, sem chave de API). Instale e faça login uma vez no terminal: claude.</p></div></div>' : ''}${avisos}</div>
+    <p class="ro-sub">a equipe de agentes: leitura da semana, pautas, roteiro com teleprompter, títulos e hashtags</p>
+    <div class="pt-topo">
+      <div>${leituraDaSemana(c)}
+        <section class="pt-pautas"><div class="pt-cabeca"><h2>As pautas da equipe${c.pautas ? ` <small>Próximo capítulo · ${quandoFoi(c.pautas.em)}</small>` : ''}</h2>${pautas.length ? botaoAgente(c, 'pauta', 'Propor pautas', { jaTem: true, classe: 'btn sutil pequeno' }) : ''}</div>
+          ${pautas.length ? `<div class="pt-claquetes">${pautas.map((p) => { const tem = [c.roteiros[p.id] && 'roteiro', c.titulos[p.id] && 'títulos'].filter(Boolean); return `<button type="button" class="pt-claquete${p.id === estado.pautaAberta ? ' on' : ''}" aria-pressed="${p.id === estado.pautaAberta}" data-abrir-pauta="${esc(p.id)}">
+            <small>${esc(p.episodio)}${p.id === c.pautas.recomendada ? ' · recomendada' : ''}</small><strong>${esc(p.titulo_provisorio)}</strong><span>${esc(p.pergunta)}</span>${tem.length ? `<em>${tem.map((t) => `<i>${t}</i>`).join('')}</em>` : ''}</button>`; }).join('')}</div>`
+    : `<p class="pt-texto">2 ou 3 pautas para o próximo episódio da série, com a prova tirada do app. Aprovada, vira roteiro com teleprompter e títulos.</p>${botaoAgente(c, 'pauta', 'Propor pautas')}`}
+        </section></div>
+      ${creditosDaEquipe(c)}
     </div>
+    ${aberta ? detalhePauta(c, aberta) : ''}`);
+  caixa.dataset.pronta = '1';
 
-    <section class="yt-capitulo">
-      <div class="yt-secao-topo"><div><div class="yt-sobre">Próximo capítulo${c.pautas ? ` · ${quandoFoi(c.pautas.em)}` : ''}</div><h3>As pautas da equipe</h3></div>
-        ${pautas.length ? botaoAgente(c, 'pauta', 'Propor pautas', { jaTem: true, classe: 'btn sutil pequeno' }) : ''}</div>
-      ${pautas.length ? `
-        <div class="yt-pautas">${pautas.map((p) => `<button class="yt-pauta${p.id === estado.pautaAberta ? ' on' : ''}" data-abrir-pauta="${esc(p.id)}">
-          <span class="yt-pauta-ep">${esc(p.episodio)}${p.id === c.pautas.recomendada ? ' · recomendada' : ''}</span>
-          <b>${esc(p.titulo_provisorio)}</b><span class="yt-pauta-q">${esc(p.pergunta)}</span>
-          <span class="yt-pauta-tem">${c.roteiros[p.id] ? '<i>roteiro</i>' : ''}${c.titulos[p.id] ? '<i>títulos</i>' : ''}</span></button>`).join('')}</div>
-        ${aberta ? detalhePauta(c, aberta) : ''}`
-      : `<div class="yt-vazio-pauta"><p class="yt-texto">2 ou 3 pautas para o próximo episódio da série, com a prova tirada do app. Aprovada, vira roteiro com teleprompter e títulos.</p>${botaoAgente(c, 'pauta', 'Propor pautas')}</div>`}
-    </section>`;
-
-  $$('[data-agente]').forEach((b) => b.addEventListener('click', () => chamarAgente(b.dataset.agente, { pautaId: b.dataset.pauta })));
-  $$('[data-abrir-pauta]').forEach((b) => b.addEventListener('click', () => { estado.pautaAberta = b.dataset.abrirPauta; mostrarEquipe(); }));
-  $$('[data-teleprompter]').forEach((b) => b.addEventListener('click', () => tentar(() => api.canalTeleprompter({ pautaId: b.dataset.teleprompter }))));
-  $$('[data-ver-roteiro]').forEach((b) => b.addEventListener('click', () => {
-    const d = document.getElementById('yt-roteiro');
+  $$('[data-agente]', caixa).forEach((b) => b.addEventListener('click', () => chamarAgente(b.dataset.agente, { pautaId: b.dataset.pauta })));
+  $$('[data-abrir-pauta]', caixa).forEach((b) => b.addEventListener('click', () => { estado.pautaAberta = b.dataset.abrirPauta; mostrarEquipe(); }));
+  $$('[data-teleprompter]', caixa).forEach((b) => b.addEventListener('click', () => tentar(() => api.canalTeleprompter({ pautaId: b.dataset.teleprompter }))));
+  $$('[data-ver-roteiro]', caixa).forEach((b) => b.addEventListener('click', () => {
+    const d = document.getElementById('pt-roteiro');
     d.hidden = !d.hidden;
+    // guardado: a tela se redesenha enquanto a equipe trabalha, e o roteiro fechava no meio da leitura
+    estado.roteiroAberto = d.hidden ? null : estado.pautaAberta;
     b.textContent = d.hidden ? 'Ler o roteiro' : 'Fechar o roteiro';
+    b.setAttribute('aria-expanded', String(!d.hidden));
+    // lendo, a ficha vai para o lado: embaixo de seis cenas, ninguém a via
+    if (d.hidden) $('.pt-folha', caixa).append($('.pt-ficha', caixa)); else $('.pt-lado', caixa).prepend($('.pt-ficha', caixa));
   }));
   ligarCopiar(caixa);
-  // se algum agente ainda está trabalhando, confere de novo daqui a pouco
-  if (c.rodando.length) setTimeout(() => estado.tela === 'equipe' && mostrarEquipe(), 4000);
+  ligarFalhas(caixa, mostrarEquipe);
 }
 
 /** O que a Busca entregou: título, hashtags em chips (a ordem importa: as 3 primeiras aparecem), descrição e o porquê. */
-function blocoBusca(b) {
+function blocoBusca(b, id) {
   const tudo = `${b.titulo}\n\n${b.descricao}`;
-  return `<div class="yt-busca">
-    <div class="yt-busca-titulo"><span>${esc(b.titulo)}</span><button class="btn sutil pequeno" data-copiar-canal="${esc(b.titulo)}">Copiar título</button></div>
-    <div class="yt-tags">${b.hashtags.map((h, i) => `<span class="yt-tag${i < 3 ? ' visivel' : ''}">${esc(h)}</span>`).join('')}<button class="btn sutil pequeno" data-copiar-canal="${esc(b.hashtags.join(' '))}">Copiar hashtags</button></div>
-    <div class="yt-busca-desc">${esc(b.descricao)}</div>
-    <div class="linha-btn"><button class="btn pequeno" data-copiar-canal="${esc(tudo)}">Copiar título + descrição</button></div>
-    <details class="yt-porque"><summary>Por que essas</summary>${esc(b.porQue)}</details>
-  </div>`;
+  const copiar = (texto, rotulo) => `<button type="button" class="btn sutil pequeno" data-copiar-canal="${esc(texto)}">${rotulo}</button>`;
+  return `<p class="pt-busca-titulo">${esc(b.titulo)}</p>
+    <ul class="pt-tags">${b.hashtags.map((h, i) => `<li${i < 3 ? ' class="visivel" title="aparece acima do título no YouTube"' : ''}>${esc(h)}</li>`).join('')}</ul>
+    <p class="pt-texto">${esc(b.descricao)}</p>
+    <div class="pt-botoes">${copiar(b.titulo, 'Copiar título')}${copiar(b.hashtags.join(' '), 'Copiar hashtags')}${copiar(tudo, 'Copiar título + descrição')}</div>
+    <details class="pt-mais" data-dobra="busca-${id}"><summary>Por que essas</summary><p>${esc(b.porQue)}</p></details>`;
 }
 
 function detalhePauta(c, p) {
   const rot = c.roteiros[p.id];
   const tit = c.titulos[p.id];
+  const bus = c.busca?.[p.id];
   const id = esc(p.id);
   const minutos = rot ? Math.round(rot.cenas.reduce((s, x) => s + Number(x.segundos || 0), 0) / 60) : 0;
-  return `<div class="yt-detalhe">
-    <div class="yt-detalhe-esq">
-      <div class="yt-pergunta"><span class="yt-sobre">A pergunta do episódio</span>${esc(p.pergunta)}</div>
-      <div class="yt-gancho"><span class="yt-sobre">Deixa para o próximo</span>${esc(p.pergunta_seguinte)}</div>
-      <p class="yt-texto">${esc(p.por_que_agora)}</p>
-      <div class="yt-sobre">A prova (do app)</div>
-      <ul class="yt-provas">${p.prova.map((x) => `<li><span>${esc(x.fato)}</span>${fonte(x.fonte)}</li>`).join('')}</ul>
-    </div>
-    <div class="yt-detalhe-dir">
-      <div class="yt-sobre">Gravar de B-roll</div>
-      <ul class="yt-broll">${p.broll.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
-      ${p.short ? `<div class="yt-short"><div class="yt-sobre">O vídeo curto que sai daqui</div>${esc(p.short)}</div>` : ''}
-    </div>
-
-    <div class="yt-entregas">
-      <div class="yt-entrega">
-        <div class="yt-entrega-topo"><div><div class="yt-sobre">Roteiro</div><b>${rot ? `${esc(rot.titulo_de_trabalho)}` : 'Ainda não escrito'}</b>${rot ? `<span class="mini"> · ${rot.cenas.length} cenas · ~${minutos} min</span>` : ''}</div>
-          <div class="linha-btn">${rot ? `<button class="btn pequeno" data-teleprompter="${id}">▶ Teleprompter</button><button class="btn sutil pequeno" data-ver-roteiro>Ler o roteiro</button>` : ''}${botaoAgente(c, 'roteiro', 'Escrever roteiro', { pautaId: p.id, jaTem: !!rot, classe: rot ? 'btn sutil pequeno' : 'btn pequeno' })}</div></div>
-        ${rot ? `<div id="yt-roteiro" class="yt-roteiro" hidden>${rot.cenas.map((x) => `<div class="yt-cena"><div class="yt-cena-n">${esc(x.n ?? '')}</div><div><b>${esc(x.titulo)}</b> <span class="mini">${esc(x.segundos)} s</span><div class="yt-cena-fala">${esc(x.fala)}</div>${x.broll ? `<div class="yt-cena-broll">${esc(x.broll)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
-      </div>
-
-      <div class="yt-entrega">
-        <div class="yt-entrega-topo"><div><div class="yt-sobre">Títulos e thumbnail</div><b>${tit ? 'Escolha o seu' : 'Ainda não feitos'}</b></div>
-          ${botaoAgente(c, 'titulos', 'Criar títulos e thumbs', { pautaId: p.id, jaTem: !!tit, classe: tit ? 'btn sutil pequeno' : 'btn pequeno' })}</div>
-        ${tit ? `
-          <div class="yt-titulos">${tit.titulos.map((t, i) => `<div class="yt-titulo${i === tit.favorito ? ' favorito' : ''}"><span class="yt-titulo-txt">${esc(t.texto)}</span><span class="yt-chip">${esc(t.angulo || '')}</span><button class="btn sutil pequeno" data-copiar-canal="${esc(t.texto)}">Copiar</button></div>`).join('')}</div>
-          <div class="yt-thumbs">${tit.thumbs.map((t) => `<figure class="yt-thumb"><div class="yt-thumb-tela"><span>${esc(t.texto)}</span></div><figcaption>${esc(t.composicao || '')}</figcaption></figure>`).join('')}</div>` : ''}
-      </div>
-
-      <div class="yt-entrega">
-        <div class="yt-entrega-topo"><div><div class="yt-sobre">Hashtags e busca</div><b>${c.busca?.[p.id] ? 'Medidas na busca do YouTube' : 'Ainda não medidas'}</b></div>
-          ${botaoAgente(c, 'busca', 'Medir e sugerir', { pautaId: p.id, jaTem: !!c.busca?.[p.id], classe: c.busca?.[p.id] ? 'btn sutil pequeno' : 'btn pequeno' })}</div>
-        ${c.busca?.[p.id] ? blocoBusca(c.busca[p.id]) : '<div class="mini" style="margin-top:8px">Mede no YouTube o que as pessoas digitam e quanto cada hashtag rende no Brasil, e escolhe 3 a 5 com o número que justifica. ~800 unidades da cota diária (de 10 mil).</div>'}
-      </div>
-    </div>
+  const lendo = !!rot && estado.roteiroAberto === p.id;
+  const agente = (nome, rotulo, jaTem) => botaoAgente(c, nome, rotulo, { pautaId: p.id, jaTem, classe: jaTem ? 'btn sutil pequeno' : 'btn pequeno' });
+  const ficha = `<dl class="pt-ficha">
+    <div><dt>Por que agora</dt><dd>${esc(p.por_que_agora)}</dd></div>
+    <div><dt>Deixa para o próximo</dt><dd>${esc(p.pergunta_seguinte)}</dd></div>
+    <div><dt>A prova (do app)</dt><dd><ul>${p.prova.map((x) => `<li>${esc(x.fato)} ${fonte(x.fonte)}</li>`).join('')}</ul></dd></div>
+    <div><dt>Gravar de B-roll</dt><dd><ul>${p.broll.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></dd></div>
+    ${p.short ? `<div><dt>O vídeo curto que sai daqui</dt><dd>${esc(p.short)}</dd></div>` : ''}
+  </dl>`;
+  return `<div class="pt-aberta">
+    <section class="pt-folha" aria-label="O roteiro">
+      <div class="pt-pergunta"><small>A pergunta do episódio</small><p>${esc(p.pergunta)}</p></div>
+      <div class="pt-cabeca"><h2>${rot ? `${esc(rot.titulo_de_trabalho)} <small>· ${rot.cenas.length} cenas · ~${minutos} min</small>` : 'Roteiro <small>· ainda não escrito</small>'}</h2>
+        <div class="pt-botoes">${agente('roteiro', 'Escrever roteiro', !!rot)}${rot ? `<button type="button" class="btn sutil pequeno" data-ver-roteiro aria-expanded="${lendo}" aria-controls="pt-roteiro">${lendo ? 'Fechar o roteiro' : 'Ler o roteiro'}</button><button type="button" class="btn pequeno" data-teleprompter="${id}" title="Abre no navegador">${icone('tocar')}Teleprompter</button>` : ''}</div></div>
+      ${rot ? `<ol id="pt-roteiro" class="pt-cenas"${lendo ? '' : ' hidden'}>${rot.cenas.map((x) => `<li><b>${esc(x.n ?? '')}</b><div><h3>${esc(x.titulo)} <small>${esc(x.segundos)} s</small></h3><p>${esc(x.fala)}</p>${x.broll ? `<small>B-roll: ${esc(x.broll)}</small>` : ''}</div></li>`).join('')}</ol>` : ''}
+      ${lendo ? '' : ficha}
+    </section>
+    <aside class="pt-lado">${lendo ? ficha : ''}
+      <section><div class="pt-cabeca"><h2>Títulos e thumbnail</h2>${agente('titulos', 'Criar títulos e thumbs', !!tit)}</div>
+        ${tit ? `<p class="pt-texto">Escolha o seu</p><ul class="pt-titulos">${tit.titulos.map((t, i) => `<li${i === tit.favorito ? ' class="favorito"' : ''}><p>${esc(t.texto)}<small>${[i === tit.favorito ? 'o favorito da equipe' : '', esc(t.angulo || '')].filter(Boolean).join(' · ')}</small></p><button type="button" class="btn sutil pequeno" data-copiar-canal="${esc(t.texto)}" aria-label="Copiar: ${esc(t.texto)}">Copiar</button></li>`).join('')}</ul>
+        <ul class="pt-thumbs">${tit.thumbs.map((t) => `<li><b>${esc(t.texto)}</b>${esc(t.composicao || '')}</li>`).join('')}</ul>` : '<p class="pt-texto">Ainda não feitos</p>'}</section>
+      <section><div class="pt-cabeca"><h2>Hashtags e busca</h2>${agente('busca', 'Medir e sugerir', !!bus)}</div>
+        ${bus ? `<p class="pt-texto">Medidas na busca do YouTube</p>${blocoBusca(bus, id)}` : '<p class="pt-texto">Ainda não medidas. Mede no YouTube o que as pessoas digitam e quanto cada hashtag rende no Brasil, e escolhe 3 a 5 com o número que justifica. ~800 unidades da cota diária (de 10 mil).</p>'}</section>
+    </aside>
   </div>`;
 }
 
@@ -1849,85 +2275,144 @@ function detalhePauta(c, p) {
 // ── ajustes ─────────────────────────────────────────────────────────────────────────
 
 /**
+ * O que está andando em Configurar, guardado fora da tela: guardar outro campo a redesenha, e o botão
+ * voltava a aceitar clique com o trabalho ainda no meio.
+ */
+estado.cfAndando = {};
+async function andando(qual, fn) {
+  if (estado.cfAndando[qual]) return null;
+  estado.cfAndando[qual] = true;
+  const redesenhar = () => { if (estado.tela === 'ajustes') return mostrarAjustes(); };
+  redesenhar();
+  const r = await tentar(fn);
+  delete estado.cfAndando[qual];
+  await redesenhar();
+  return r;
+}
+
+/**
+ * A conexão com o Google não tem prazo: se a pessoa fecha a aba sem autorizar, nada volta. Por isso o botão
+ * espera, mas ao lado dá para abrir o navegador de novo; vale a tentativa que der certo.
+ */
+async function conectarGoogle() {
+  const vez = (estado.cfAndando.google || 0) + 1;
+  estado.cfAndando.google = vez;
+  const redesenhar = () => { if (estado.tela === 'ajustes') return mostrarAjustes(); };
+  redesenhar();
+  const r = await tentar(() => api.googleConectar());
+  if (r || estado.cfAndando.google === vez) delete estado.cfAndando.google;
+  await redesenhar();
+  return r;
+}
+
+/** O campo que já foi guardado deixa de ser "digitado e não salvo": sem isto, a chave ficava na tela. */
+const limparCampos = (...ids) => ids.forEach((id) => { const c = $(`#${id}`); if (c) c.value = c.defaultValue; });
+
+/** Enter no campo é o mesmo que apertar o botão dele (`data-enter` diz qual). */
+const ligarEnter = (raiz) => $$('[data-enter]', raiz).forEach((c) => c.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing) $(c.dataset.enter, raiz)?.click(); }));
+
+/** "Nome: busca, busca | in english" → um nicho por linha. O núcleo confere e recusa o que faltar. */
+const nichosDoTexto = (t) => t.split('\n').filter((l) => l.trim()).map((l) => {
+  const k = l.indexOf(':');
+  const [buscas, fora = ''] = (k < 0 ? l : l.slice(k + 1)).split('|');
+  return { nome: (k < 0 ? l : l.slice(0, k)).trim(), buscas, fora };
+});
+
+/**
  * O que a CLI configura, com botão: quem usa o app instalado não tem terminal (google
  * cliente/conectar, drive pasta, projeto).
  */
-async function mostrarAjustes() {
-  mostrarConfigurar();
+async function mostrarAjustes({ relogio = false } = {}) {
+  mostrarConfigurar({ relogio });
   const caixa = $('#ajustes-conteudo');
   const [a, e3] = await Promise.all([tentar(() => api.ajustes()), tentar(() => api.entregas())]);
-  if (!a || !e3 || estado.tela !== 'ajustes') return;
+  if (estado.tela !== 'ajustes') return;
+  if (!a || !e3) {
+    if (caixa.dataset.pronta) { estado.ajAssinatura = null; marcarRelogio('relogioAjustes', mostrarAjustes, 4000); } else {
+      caixa.innerHTML = '<div class="ro-nota" role="alert"><p>Os ajustes não abriram. O que já estava guardado continua guardado.</p><button type="button" class="btn" data-de-novo>Tentar de novo</button></div>';
+      $('[data-de-novo]', caixa).addEventListener('click', () => mostrarAjustes());
+    }
+    return;
+  }
+  const faz = estado.cfAndando;
+  const assinatura = JSON.stringify([a, e3, faz]);
+  if (relogio && estado.ajAssinatura === assinatura) return;
+  estado.ajAssinatura = assinatura;
+
+  const campo = (id, rotulo, dica, enter, { tipo = 'text', valor = '' } = {}) => `<input id="${id}" type="${tipo}" aria-label="${rotulo}" placeholder="${dica}" value="${esc(valor)}" data-enter="#${enter}" autocomplete="off" spellcheck="false">`;
+  const botao = (id, rotulo, { classe = 'btn sutil', travado = false } = {}) => `<button type="button" class="${classe}" id="${id}"${travado ? ' disabled' : ''}>${rotulo}</button>`;
+  const bloco = (nome, texto, acoes = '') => `<li><h3>${nome}</h3><p>${texto}</p><div>${acoes}</div></li>`;
   const p = a.perfil;
   const nichos = p.nichos.map((n) => `${n.nome}: ${n.buscas.join(', ')}${n.fora.length ? ` | ${n.fora.join(', ')}` : ''}`).join('\n');
-  caixa.innerHTML = `
-    <div class="aj-bloco">
-      <h3>O seu canal</h3>
-      <div class="mini">É daqui que a equipe de agentes sabe para quem trabalha. Fica só neste computador.</div>
-      <div class="aj-campos">
-        <label>Nome do canal<input data-pf="canal" value="${esc(p.canal)}"></label>
-        <label>Quem grava<input data-pf="criador" value="${esc(p.criador)}"></label>
-        <label class="largo">Do que o canal fala<input data-pf="assunto" value="${esc(p.assunto)}" placeholder="ex.: marcenaria para iniciantes"></label>
-        <label>@ do perfil<input data-pf="arroba" value="${esc(p.arroba)}"></label>
-        <label>Site<input data-pf="site" value="${esc(p.site)}"></label>
-        <label>Cor da marca<input data-pf="cor" value="${esc(p.cor)}" spellcheck="false"></label>
-        <label>Cor da palavra falada<input data-pf="corLegenda" value="${esc(p.corLegenda)}" spellcheck="false"></label>
-        <label class="largo">Logo<input data-pf="logo" value="${esc(p.logo)}" placeholder="logo.svg (em motor/public/canal)" spellcheck="false"></label>
-        <label>Hashtag da série<input data-pf="hashtagSerie" value="${esc(p.hashtagSerie)}" placeholder="#meucanal"></label>
-        <label>Hashtags do nicho<input data-pf="hashtags" value="${esc(p.hashtags.join(', '))}"></label>
-        <label class="largo">Nichos das Referências, um por linha<textarea id="pf-nichos" rows="3" placeholder="Marcenaria: móveis sob medida, marcenaria iniciante | woodworking for beginners">${esc(nichos)}</textarea></label>
-        <label class="largo">Palavras que um vídeo precisa ter para contar como referência<input data-pf="termos" value="${esc(p.termos.join(', '))}" placeholder="vazio: vale tudo que a busca trouxer"></label>
-      </div>
-      <div class="linha-btn"><button class="btn" id="pf-ok">Guardar</button><button class="btn sutil" id="pf-textos">${a.textos.every((x) => x.criado) ? 'Abrir os textos do canal' : 'Criar os textos do canal'}</button></div>
-      <div class="mini">Os textos do canal são três arquivos: a bíblia (a história e as regras), o estilo de edição e os episódios. Quanto mais completos, melhor a equipe escreve.</div>
+  const doPerfil = (nome, rotulo, { valor = p[nome], dica = '', classe = '', antes = '' } = {}) => `<label${classe ? ` class="${classe}"` : ''}><span>${rotulo}</span>${antes}<input data-pf="${nome}" data-enter="#pf-ok" value="${esc(valor)}" placeholder="${dica}" autocomplete="off" spellcheck="false"></label>`;
+  // a cor em hexadecimal não diz nada a quem não desenha: a amostra ao lado acompanha o que se digita
+  const cor = (nome, rotulo) => doPerfil(nome, rotulo, { classe: 'cg-cor', antes: `<i data-amostra="${nome}" style="background:${esc(p[nome])}"></i>` });
+  trocarSemPerder(caixa, `<section class="cg-perfil"><h3>O seu canal</h3>
+    <p>É daqui que a equipe de agentes sabe para quem trabalha. Fica só neste computador.</p>
+    <div class="cg-ficha">
+      ${doPerfil('canal', 'Nome do canal')}${doPerfil('criador', 'Quem grava')}
+      ${doPerfil('assunto', 'Do que o canal fala', { dica: 'ex.: marcenaria para iniciantes', classe: 'cg-largo' })}
+      ${doPerfil('arroba', '@ do perfil')}${doPerfil('site', 'Site')}
+      ${cor('cor', 'Cor da marca')}${cor('corLegenda', 'Cor da palavra falada')}
+      ${doPerfil('logo', 'Logo', { dica: 'logo.svg (em motor/public/canal)', classe: 'cg-largo' })}
+      ${doPerfil('hashtagSerie', 'Hashtag da série', { dica: '#meucanal' })}${doPerfil('hashtags', 'Hashtags do nicho', { valor: p.hashtags.join(', ') })}
+      <label class="cg-largo"><span>Nichos das Referências, um por linha</span><textarea id="pf-nichos" rows="${Math.max(3, p.nichos.length + 1)}" placeholder="Marcenaria: móveis sob medida, marcenaria iniciante | woodworking for beginners">${esc(nichos)}</textarea></label>
+      ${doPerfil('termos', 'Palavras que um vídeo precisa ter para contar como referência', { valor: p.termos.join(', '), dica: 'vazio: vale tudo que a busca trouxer', classe: 'cg-largo' })}
     </div>
-    <div class="aj-bloco">
-      <h3>Google</h3>
-      <div class="mini">${a.google.conectado ? `Conectado neste computador desde ${esc(quandoFoi(a.google.conectadoEm))}. É por ele que o vídeo curto vai ao Drive.` : 'Não conectado neste computador. Sem ele o vídeo curto não vai ao Drive.'}</div>
-      ${a.temCliente ? '' : `<div class="linha-btn"><input id="aj-cliente-id" placeholder="ID do cliente OAuth" autocomplete="off"><input id="aj-cliente-segredo" placeholder="segredo" autocomplete="off"><button class="btn sutil" id="aj-cliente">Guardar</button></div>`}
-      <div class="linha-btn"><button class="btn" id="aj-google"${a.temCliente ? '' : ' disabled'}>${a.google.conectado ? 'Conectar de novo' : 'Conectar o Google'}</button></div>
-    </div>
-    <div class="aj-bloco">
-      <h3>Pasta do canal no Drive</h3>
-      <div class="mini">A pasta do canal, com uma pasta “Youtube” dentro e uma por episódio. ${a.pasta ? `Agora: ${esc(a.pasta)}` : 'Ainda não configurada.'}</div>
-      <div class="linha-btn"><input id="aj-pasta" placeholder="link da pasta (…/drive/folders/…)" value="${esc(a.pasta || '')}"><button class="btn sutil" id="aj-pasta-ok">Guardar</button></div>
-    </div>
-    <div class="aj-bloco">
-      <h3>Números do canal (opcional)</h3>
-      <div class="mini">Se outro programa seu deixar os números do canal na raiz da pasta, a equipe pensa com eles. O formato está no GUIA-DA-IA.md. ${e3.fatos ? `Números de ${esc(quandoFoi(e3.fatos))}` : 'Nenhum número recebido'}${e3.desempenho ? ` · métrica de ${esc(quandoFoi(e3.desempenho))}` : ''}.</div>
-      <div class="linha-btn"><button class="btn sutil" id="aj-numeros">Trazer do Drive agora</button></div>
-    </div>
-    <div class="aj-bloco">
-      <h3>Chave de API do YouTube</h3>
-      <div class="mini">Para as Referências e a medição de hashtags. É sua e fica neste computador. ${a.temChaveYoutube ? 'Guardada.' : 'Ainda não guardada.'}</div>
-      <div class="linha-btn"><input id="aj-yt" placeholder="AIza…" autocomplete="off" spellcheck="false"><button class="btn sutil" id="aj-yt-ok">Guardar</button></div>
-    </div>
-    <div class="aj-bloco">
-      <h3>Motor de vídeo</h3>
-      <div class="mini">${esc(a.projeto.dir)} · ${a.projeto.existe ? (a.projeto.instalado ? 'instalado' : 'falta instalar: use o botão na tela Vídeos curtos') : 'falta instalar: use o botão na tela Vídeos curtos'}</div>
-    </div>`;
+    <div class="cg-guardar">${botao('pf-ok', 'Guardar o canal', { classe: 'btn' })}${botao('pf-textos', a.textos.every((x) => x.criado) ? 'Abrir os textos do canal' : 'Criar os textos do canal')}
+      <p>Os textos do canal são três arquivos: a bíblia (a história e as regras), o estilo de edição e os episódios. Quanto mais completos, melhor a equipe escreve.</p></div>
+  </section>
+  <ul class="cg-lista">
+    ${bloco('Google', a.google.conectado ? `Conectado neste computador desde ${esc(quandoFoi(a.google.conectadoEm))}. É por ele que o vídeo curto vai ao Drive.` : 'Não conectado neste computador. Sem ele o vídeo curto não vai ao Drive.',
+      `${a.temCliente ? '' : `${campo('aj-cliente-id', 'ID do cliente OAuth', 'ID do cliente OAuth', 'aj-cliente')}${campo('aj-cliente-segredo', 'Segredo do cliente', 'segredo', 'aj-cliente', { tipo: 'password' })}${botao('aj-cliente', 'Guardar')}`}
+      ${botao('aj-google', faz.google ? 'autorize no navegador…' : a.google.conectado ? 'Conectar de novo' : 'Conectar o Google', { travado: !a.temCliente || faz.google })}${faz.google ? botao('aj-google-novo', 'Abrir o navegador de novo') : ''}`)}
+    ${bloco('Pasta do canal no Drive', `A pasta do canal, com uma pasta “Youtube” dentro e uma por episódio. ${a.pasta ? `Agora: ${esc(a.pasta)}` : 'Ainda não configurada.'}`,
+      `${campo('aj-pasta', 'Link da pasta do canal', 'link da pasta (…/drive/folders/…)', 'aj-pasta-ok', { valor: a.pasta || '' })}${botao('aj-pasta-ok', 'Guardar')}`)}
+    ${bloco('Números do canal (opcional)', `Se outro programa seu deixar os números do canal na raiz da pasta, a equipe pensa com eles. O formato está no GUIA-DA-IA.md. ${e3.fatos ? `Números de ${esc(quandoFoi(e3.fatos))}` : 'Nenhum número recebido'}${e3.desempenho ? ` · métrica de ${esc(quandoFoi(e3.desempenho))}` : ''}.`,
+      botao('aj-numeros', faz.numeros ? 'trazendo…' : 'Trazer do Drive agora', { travado: faz.numeros }))}
+    ${bloco('Chave de API do YouTube', `Para as Referências e a medição de hashtags. É sua e fica neste computador. ${a.temChaveYoutube ? 'Guardada.' : 'Ainda não guardada.'}`,
+      `${campo('aj-yt', 'Chave de API do YouTube', 'AIza…', 'aj-yt-ok', { tipo: 'password' })}${botao('aj-yt-ok', 'Guardar')}`)}
+    ${bloco('Motor de vídeo', `${esc(a.projeto.dir)} · ${a.projeto.instalado ? 'instalado' : 'falta instalar: use o botão na tela Vídeos curtos'}`)}
+  </ul>`);
+  caixa.dataset.pronta = '1';
+  ligarEnter(caixa);
+
+  const doCampo = () => $$('[data-pf], #pf-nichos', caixa);
+  $$('.cg-cor input', caixa).forEach((c) => {
+    const amostra = $(`[data-amostra="${c.dataset.pf}"]`, caixa);
+    const pintar = () => { if (/^#[0-9a-f]{6}$/i.test(c.value)) amostra.style.background = c.value; };
+    pintar(); // o que estava digitado e ainda não foi guardado volta ao campo, e a amostra vai junto
+    c.addEventListener('input', pintar);
+  });
   $('#pf-ok').addEventListener('click', async () => {
     const campos = Object.fromEntries($$('[data-pf]', caixa).map((c) => [c.dataset.pf, c.value]));
-    // "Nome: busca, busca | in english" → um nicho por linha
-    campos.nichos = $('#pf-nichos').value.split('\n').filter((l) => l.trim()).map((l) => {
-      const k = l.indexOf(':');
-      const [buscas, fora = ''] = (k < 0 ? l : l.slice(k + 1)).split('|');
-      return { nome: (k < 0 ? l : l.slice(0, k)).trim(), buscas, fora };
-    });
-    if (await tentar(() => api.perfilDefinir({ campos }))) { erro('Canal guardado.'); estado.passoConfigurar = null; mostrarAjustes(); }
+    campos.nichos = nichosDoTexto($('#pf-nichos').value);
+    if (!(await tentar(() => api.perfilDefinir({ campos })))) return;
+    // guardado: o redesenho põe o que ficou na base, e não o que estava digitado
+    doCampo().forEach((c) => { c.value = c.defaultValue; });
+    estado.passoConfigurar = null;
+    erro('Canal guardado.');
+    mostrarAjustes();
   });
   $('#pf-textos').addEventListener('click', async () => { if (await tentar(() => api.perfilTextos())) mostrarAjustes(); });
   $('#aj-cliente')?.addEventListener('click', async () => {
     if (await tentar(() => api.googleCliente({ clientId: $('#aj-cliente-id').value, clientSecret: $('#aj-cliente-segredo').value }))) mostrarAjustes();
   });
-  $('#aj-google').addEventListener('click', async (ev) => {
-    ev.target.disabled = true;
-    ev.target.textContent = 'autorize no navegador…';
-    await tentar(() => api.googleConectar());
+  $('#aj-google').addEventListener('click', conectarGoogle);
+  $('#aj-google-novo')?.addEventListener('click', conectarGoogle);
+  $('#aj-pasta-ok').addEventListener('click', async () => {
+    if (!(await tentar(() => api.drivePasta({ link: $('#aj-pasta').value })))) return;
+    limparCampos('aj-pasta'); // o redesenho põe o link que ficou guardado
+    erro('Pasta do canal guardada.');
     mostrarAjustes();
   });
-  $('#aj-pasta-ok').addEventListener('click', async () => { if (await tentar(() => api.drivePasta({ link: $('#aj-pasta').value }))) { erro('Pasta do canal guardada.'); mostrarAjustes(); } });
-  $('#aj-numeros').addEventListener('click', async (ev) => { ev.target.disabled = true; ev.target.textContent = 'trazendo…'; await tentar(() => api.entregasBuscar()); mostrarAjustes(); });
-  $('#aj-yt-ok').addEventListener('click', async () => { if (await tentar(() => api.youtubeChave({ chave: $('#aj-yt').value }))) { erro('Chave do YouTube guardada.'); mostrarAjustes(); } });
+  $('#aj-numeros').addEventListener('click', () => andando('numeros', () => api.entregasBuscar()));
+  $('#aj-yt-ok').addEventListener('click', async () => {
+    if (!(await tentar(() => api.youtubeChave({ chave: $('#aj-yt').value })))) return;
+    limparCampos('aj-yt');
+    erro('Chave do YouTube guardada.');
+    mostrarAjustes();
+  });
 }
 
 // ── Hoje ──────────────────────────────────────────────────────────
@@ -1947,18 +2432,18 @@ function diaPorExtenso(dia) {
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 const nomeEpisodio = (ep) => (ep ? `Episódio ${String(ep).replace(/^V/, '')}` : 'sem episódio');
 
-// a miniatura: o próprio vídeo exportado, parado em 1,5 s; sem vídeo, o título no lugar
-function miniaturaHoje(s, { selo = '', classe = '' } = {}) {
+// o quadro da fita: o próprio vídeo exportado, parado em 1,5 s; sem vídeo, o título no lugar
+function miniaturaHoje(s, selo = '') {
   const fundo = s.temVideo
-    ? `<video src="short://video/${encodeURIComponent(s.id)}?v=${encodeURIComponent(s.geradoEm || '')}#t=1.5" preload="metadata" muted playsinline></video>`
-    : `<div class="hj-sem-video"><span>${esc(s.titulo)}</span></div>`;
-  return `<div class="hj-thumb ${classe}">${fundo}${selo}${s.segundos ? `<span class="hj-dur">${segundos(s.segundos)}</span>` : ''}</div>`;
+    ? `<video data-id="${esc(s.id)}" src="short://video/${encodeURIComponent(s.id)}?v=${encodeURIComponent(s.geradoEm || '')}#t=1.5" preload="metadata" muted playsinline tabindex="-1"></video>`
+    : `<span class="hj-so-texto"><span>${esc(s.titulo)}</span></span>`;
+  return `<span class="hj-quadro">${fundo}${selo}${s.segundos ? `<span class="hj-dur">${segundos(s.segundos)}</span>` : ''}</span>`;
 }
 const SELO = {
-  revisar: (s) => (s.barrado ? '<span class="hj-selo barrado">Barrado</span>' : '<span class="hj-selo vez">Revisar</span>'),
-  gerando: () => '<span class="hj-selo">Gerando…</span>',
-  ideia: () => '<span class="hj-selo ideia">Ideia da IA</span>',
-  enviado: () => '<span class="hj-selo ok">✓ No Drive</span>',
+  revisar: (s) => (s.barrado ? '<span class="hj-selo ambar">Barrado</span>' : '<span class="hj-selo">Revisar</span>'),
+  gerando: () => '<span class="hj-selo preto">Gerando…</span>',
+  ideia: () => '<span class="hj-selo preto">Ideia da IA</span>',
+  enviado: () => '<span class="hj-selo verde">✓ No Drive</span>',
 };
 const LEGENDA_FILA = { revisar: (s) => (s.barrado ? 'a privacidade barrou: ajuste o trecho' : 'pronto para você ver'), gerando: () => 'exportando agora', ideia: () => 'clique para gerar o vídeo', enviado: () => 'no Drive' };
 
@@ -1966,79 +2451,125 @@ async function mostrarHoje() {
   const caixa = $('#hoje-caixa');
   const h = await tentar(() => api.hoje());
   if (!h || estado.tela !== 'hoje' || !caixa) return;
+  limparHoje();
   estado.hoje = h;
   atualizarContador(h);
   const c = h.contagem;
   const a = h.agora;
-  const estacao = (n, nome, sub, chave, agoraTambem) => `<button class="hj-estacao${agoraTambem ? ' agora' : ''}${n === 1 && c.revisar + c.gerando + c.ideia + c.enviado > 0 ? ' feita' : ''}" data-hj-estacao="${chave}"><span class="hj-num">${n}</span><span><b>${nome}</b><small>${sub}</small></span>${agoraTambem ? '<span class="hj-tag">Agora</span>' : ''}</button>`;
-  const cartaoAgora = () => {
-    if (a.acao === 'escolher') {
-      return `<div class="hj-agora bloco"><div class="hj-agora-vazio"><div class="hj-mais">+</div></div><div>
-        <div class="yt-sobre hj-sobre">Faça isto agora</div>
-        <h2 class="hj-titulo">Escolha um vídeo</h2>
-        <p>A IA assiste o episódio, acha os melhores trechos e monta os vídeos curtos, com legenda e o texto para Shorts, Reels e TikTok. Você só revisa.</p>
-        <div class="linha-btn"><button class="btn grande-hj" data-hj="escolher">Fazer vídeos curtos</button></div></div></div>`;
-    }
-    const s = a.short;
-    const texto = {
-      revisar: s.barrado ? ['Ajuste', `A privacidade barrou o vídeo: ${s.barrado}. Abra no estúdio, ajuste o trecho e exporte de novo.`, 'Abrir no estúdio'] : ['Revise', `A IA cortou este trecho${s.episodio ? ` do ${nomeEpisodio(s.episodio)}` : ''}, colocou a legenda e escreveu o texto para as três redes. Falta você assistir e aprovar.`, 'Assistir e revisar'],
-      gerar: ['Gere', 'O texto está pronto; falta o vídeo. A exportação leva alguns minutos e roda sozinha: dá para fazer outra coisa enquanto isso.', 'Gerar o vídeo'],
-      esperar: ['Aguarde', 'Este vídeo está exportando agora. Ele aparece aqui para revisar quando terminar.', 'Abrir no estúdio'],
-    }[a.acao];
-    return `<div class="hj-agora bloco">${miniaturaHoje(s, { selo: a.acao === 'revisar' && !s.barrado ? '<span class="hj-selo vez">Sua vez</span>' : SELO[s.estacao](s), classe: 'grande' })}<div>
-      <div class="yt-sobre hj-sobre">Faça isto agora</div>
-      <h2 class="hj-titulo">${texto[0]} “${esc(s.titulo)}”</h2>
-      <p>${esc(texto[1])}</p>
-      <div class="hj-meta"><div><b>${segundos(s.segundos)}</b>duração</div><div><b>${esc(nomeEpisodio(s.episodio))}</b>de onde veio</div><div><b>3 redes</b>Shorts, Reels e TikTok</div></div>
-      <div class="linha-btn"><button class="btn grande-hj" data-hj="agora" data-id="${esc(s.id)}"${a.acao === 'gerar' && !estado.projetoInstalado ? '' : ''}>${texto[2]}</button></div></div></div>`;
-  };
-  const fila = h.fila.map((s) => `<button class="hj-item" data-hj-short="${esc(s.id)}" data-estacao="${esc(s.estacao)}">${miniaturaHoje(s, { selo: SELO[s.estacao](s) })}<b>${esc(s.titulo)}</b><small>${esc(nomeEpisodio(s.episodio))} · ${esc(LEGENDA_FILA[s.estacao](s))}</small></button>`).join('');
-  const postar = h.postarHoje.length ? h.postarHoje.map((p) => `<div class="hj-hora"><span class="h">${esc(p.hora || '--:--')}</span><div><b>${esc(p.titulo)}</b><small>${esc(p.redes.join(', '))}</small></div><span class="hj-hora-estado${p.falta.length ? '' : ' ok'}">${p.falta.length ? esc(p.falta.join(' · ')) : '✓ pronto'}</span></div>`).join('')
-      : '<div class="mini">Nada marcado para hoje.</div>';
+  const estacao = (n, nome, sub, chave, agoraTambem) => `<li><button type="button" class="hj-estacao${agoraTambem ? ' vez' : ''}${n === 1 && c.revisar + c.gerando + c.ideia + c.enviado > 0 ? ' feita' : ''}" data-hj-estacao="${chave}"><b>${n}</b><span><strong>${nome}${agoraTambem ? ' <em class="hj-selo">Agora</em>' : ''}</strong><small>${sub}</small></span></button></li>`;
+  // o que fazer agora: o texto e o olhar do pet; quem escolheu o Short foi o núcleo
+  const s = a.short;
+  const [verbo, paragrafo, botao, olhar] = {
+    escolher: () => ['', 'Escolha a pasta do Drive que você quer editar. A IA corta só dela e monta os vídeos curtos, com legenda e o texto para Shorts, Reels e TikTok; você revisa.', 'Fazer vídeos curtos', 'dormindo'],
+    revisar: () => (s.barrado
+      ? ['Ajuste', `A privacidade barrou o vídeo: ${s.barrado}. Abra no estúdio, ajuste o trecho e exporte de novo.`, 'Abrir no estúdio', 'surpreso']
+      : ['Revise', `A IA cortou este trecho${s.episodio ? ` do ${nomeEpisodio(s.episodio)}` : ''}, colocou a legenda e escreveu o texto para as três redes. Falta você assistir e aprovar.`, 'Assistir e revisar', 'parado']),
+    gerar: () => ['Gere', 'O texto está pronto; falta o vídeo. A exportação leva alguns minutos e roda sozinha: dá para fazer outra coisa enquanto isso.', 'Gerar o vídeo', 'pensativo'],
+    esperar: () => ['Aguarde', 'Este vídeo está exportando agora. Ele aparece aqui para revisar quando terminar.', 'Abrir no estúdio', 'trabalhando'],
+  }[a.acao]();
+  const selo = (x) => (x.id === s?.id && a.acao === 'revisar' && !x.barrado ? '<span class="hj-selo">Sua vez</span>' : SELO[x.estacao](x));
+  const quadros = h.fila.map((x) => `<button type="button" class="hj-item${x.id === s?.id ? ' sel' : ''}" data-hj-short="${esc(x.id)}" data-estacao="${esc(x.estacao)}" title="${esc(x.titulo)}">${miniaturaHoje(x, selo(x))}<strong>${esc(x.titulo)}</strong><small>${esc(nomeEpisodio(x.episodio))} · ${esc(LEGENDA_FILA[x.estacao](x))}</small></button>`).join('');
+  // sem fila, o filme ainda não foi revelado: só os quadros crus. Com a vez longe do começo, sobra
+  // filme cru no fim para ela poder ficar no meio da tela
+  const cru = (n) => '<i class="hj-cru" aria-hidden="true"></i>'.repeat(n);
+  const fita = h.fila.length
+    ? `${quadros}<button type="button" class="hj-novo" data-hj="escolher"><b>+</b>Escolha outro vídeo e a IA acha mais trechos</button>${cru(Math.max(h.fila[0].id === s?.id ? 0 : 6, 7 - h.fila.length))}`
+    : cru(12);
+  const postar = h.postarHoje.length ? `<ul>${h.postarHoje.map((p) => `<li><b>${esc(p.hora || '--:--')}</b><span>${esc(p.titulo)}<small>${esc(p.redes.join(', '))}</small></span><em class="hj-selo ${p.falta.length ? 'ambar' : 'verde'}">${p.falta.length ? esc(p.falta.join(' · ')) : '✓ pronto'}</em></li>`).join('')}</ul>`
+    : '<p>Nada marcado para hoje.</p>';
+  const recado = !h.podeEnviar || h.cortesRodando;
   caixa.innerHTML = `
-    <div class="hj-cabeca">
-      <div>
-        <div class="yt-sobre hj-sobre">${esc(diaPorExtenso(h.dia))}</div>
-        <h1>${saudacao()}${h.criador ? `, ${esc(h.criador.split(' ')[0])}` : ''}.<br><em>${c.revisar ? `${c.revisar} vídeo${c.revisar > 1 ? 's curtos esperam' : ' curto espera'} você.` : c.gerando ? 'Tem vídeo exportando.' : 'Bora fazer o próximo?'}</em></h1>
-        <div class="traco-titulo"></div>
+    <section class="hj-palco${recado ? ' curta' : ''}">
+      <div class="hj-ola">
+        <div><p>${esc(diaPorExtenso(h.dia))}</p>
+          <h1>${saudacao()}${h.criador ? `, ${esc(h.criador.split(' ')[0])}` : ''}. <span>${c.revisar ? `${c.revisar} vídeo${c.revisar > 1 ? 's curtos esperam' : ' curto espera'} você.` : c.gerando ? 'Tem vídeo exportando.' : 'Bora fazer o próximo?'}</span></h1></div>
+        <button type="button" class="btn" data-hj="escolher">＋ Fazer vídeos curtos</button>
       </div>
-      <button class="btn grande-hj" data-hj="escolher">＋ Fazer vídeos curtos</button>
-    </div>
-    ${!h.podeEnviar ? `<div class="frase atencao hj-aviso"><div><b>Ainda não dá para mandar ao Drive:</b> ${esc(h.porQueNaoEnvia)}.</div><button class="btn pequeno" data-hj="configurar">Configurar</button></div>` : ''}
-    ${h.cortesRodando ? '<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os vídeos curtos aparecem na fila e exportam sozinhos.</div></div>' : ''}
-    <div class="hj-caminho">
-      ${estacao(1, 'Escolher o vídeo', c.ideia ? `${c.ideia} ideia${c.ideia > 1 ? 's' : ''} esperando vídeo` : 'a IA acha os trechos', 'escolher', a.acao === 'escolher' || a.acao === 'gerar')}
-      <span class="hj-seta">→</span>
-      ${estacao(2, 'Revisar', c.revisar ? `${c.revisar} para você ver` : c.gerando ? `${c.gerando} exportando` : 'nada esperando', 'revisar', a.acao === 'revisar')}
-      <span class="hj-seta">→</span>
-      ${estacao(3, 'Mandar pro Drive', `${c.enviado} já enviado${c.enviado === 1 ? '' : 's'}`, 'enviados', false)}
-    </div>
-    ${cartaoAgora()}
-    ${h.fila.length ? `<div class="hj-secao"><div class="hj-secao-topo"><h2 class="secao">A fila</h2><small class="mini">clique em qualquer um para abrir</small></div>
-      <div class="hj-fila">${fila}<button class="hj-novo" data-hj="escolher"><span class="hj-mais">+</span>Escolha outro vídeo e a IA acha mais trechos</button></div></div>` : ''}
-    <div class="hj-baixo">
-      ${h.temCalendario ? `<div class="bloco"><h3>Postar hoje</h3>${postar}</div>` : ''}
-      <div class="bloco"><h3>Enviados esta semana <small class="mini"><a href="#" data-hj-estacao="enviados">ver todos →</a></small></h3>
-        <div class="hj-numeros"><div><b>${h.semana.enviados}</b>esta semana</div><div><b>${c.enviado}</b>no total</div></div>
-        <div class="hj-enviados">${h.semana.lista.map((s) => miniaturaHoje(s)).join('') || '<div class="mini">Nenhum ainda esta semana.</div>'}</div></div>
-    </div>`;
+      ${!h.podeEnviar ? `<div class="ro-falha" role="alert"><div><b>!</b><p><b>Ainda não dá para mandar ao Drive:</b> ${esc(h.porQueNaoEnvia)}.</p><button type="button" class="btn" data-hj="configurar">Configurar</button></div></div>` : ''}
+      ${h.cortesRodando ? '<div class="ro-nota"><i class="pulso"></i><p><b>A IA está escolhendo os trechos.</b> Leva de 1 a 2 minutos; os vídeos curtos aparecem na fila e exportam sozinhos.</p></div>' : ''}
+      <div class="hj-esteira"><div class="hj-guia">${window.pet(olhar, 'contorno')}</div>
+        <div class="ro-fita"><div class="hj-fila" role="group" aria-label="A fila: clique em qualquer um para abrir">${fita}</div></div></div>
+    </section>
+    <section class="hj-agora">
+      <div><p class="hj-rotulo">Faça isto agora</p>
+        <h2${s ? ` title="${esc(s.titulo)}"${s.titulo.length > 60 ? ' class="longo"' : ''}` : ''}>${s ? `${verbo} “${esc(s.titulo)}”` : 'Escolha um vídeo'}</h2>
+        <p class="hj-par">${esc(paragrafo)}</p>
+        <div class="hj-acao"><button type="button" class="btn hj-principal" ${s ? `data-hj="agora" data-id="${esc(s.id)}"` : 'data-hj="escolher"'}>${botao}</button>
+          ${s ? `<dl><div><dt>duração</dt><dd>${segundos(s.segundos)}</dd></div><div><dt>de onde veio</dt><dd>${esc(nomeEpisodio(s.episodio))}</dd></div><div><dt>Shorts, Reels e TikTok</dt><dd>3 redes</dd></div></dl>` : ''}</div></div>
+      <ol class="hj-caminho">
+        ${estacao(1, 'Escolher o vídeo', c.ideia ? `${c.ideia} ideia${c.ideia > 1 ? 's' : ''} esperando vídeo` : 'a IA acha os trechos', 'escolher', a.acao === 'escolher' || a.acao === 'gerar')}
+        ${estacao(2, 'Revisar', c.revisar ? `${c.revisar} para você ver` : c.gerando ? `${c.gerando} exportando` : 'nada esperando', 'revisar', a.acao === 'revisar')}
+        ${estacao(3, 'Mandar pro Drive', `${c.enviado} já enviado${c.enviado === 1 ? '' : 's'}`, 'enviados', false)}
+      </ol>
+    </section>
+    <section class="hj-pes${h.temCalendario ? '' : ' so'}">
+      ${h.temCalendario ? `<div class="hj-postar"><h2>Postar hoje</h2>${postar}</div>` : ''}
+      <div><h2>Enviados esta semana <button type="button" class="hj-link" data-hj-estacao="enviados">ver todos →</button></h2>
+        <div class="hj-enviados"><p><b>${h.semana.enviados}</b> esta semana</p><p><b>${c.enviado}</b> no total</p>${h.semana.lista.map((x) => miniaturaHoje(x)).join('') || '<p class="hj-nenhum">Nenhum ainda esta semana.</p>'}</div></div>
+    </section>`;
+  // o vídeo exportado pode ter saído do disco: o título no lugar, não um quadro mudo
+  const titulos = new Map([...h.fila, ...h.semana.lista].map((x) => [x.id, x.titulo]));
+  $$('.hj-quadro video', caixa).forEach((v) => v.addEventListener('error', () => {
+    const texto = document.createElement('span');
+    texto.className = 'hj-so-texto';
+    texto.append(Object.assign(document.createElement('span'), { textContent: titulos.get(v.dataset.id) || '' }));
+    v.replaceWith(texto);
+  }, { once: true }));
+  estado.limparHoje = guiarPet(caixa);
 
   caixa.querySelectorAll('[data-hj]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     const o = b.dataset.hj;
-    if (o === 'escolher') return abrirPaleta('Fazer vídeos curtos');
+    if (o === 'escolher') return irParaPastas();
     if (o === 'configurar') return ir('ajustes');
     if (o === 'agora') return abrirDaFila(a.short);
   }));
   caixa.querySelectorAll('[data-hj-estacao]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     const o = b.dataset.hjEstacao;
-    if (o === 'escolher') return abrirPaleta('Fazer vídeos curtos');
+    if (o === 'escolher') return irParaPastas();
     if (o === 'revisar') { const s = h.fila.find((x) => x.estacao === 'revisar'); return s ? abrirDaFila(s) : null; }
     if (o === 'enviados') return ir('shorts');
   }));
   caixa.querySelectorAll('[data-hj-short]').forEach((b) => b.addEventListener('click', () => abrirDaFila(h.fila.find((x) => x.id === b.dataset.hjShort))));
-  if (c.gerando || h.cortesRodando) setTimeout(() => estado.tela === 'hoje' && mostrarHoje(), 4000);
+  if (c.gerando || h.cortesRodando) {
+    estado.hojeTimer = setTimeout(() => {
+      estado.hojeTimer = null;
+      if (estado.tela === 'hoje') mostrarHoje();
+    }, 4000);
+  }
+}
+
+/** Cancela a atualização e o ouvinte da fita antes de trocar o conteúdo de Hoje. */
+function limparHoje() {
+  if (estado.hojeTimer) clearTimeout(estado.hojeTimer);
+  estado.hojeTimer = null;
+  estado.limparHoje?.();
+  estado.limparHoje = null;
+}
+
+/**
+ * O pet fica em cima do quadro da vez, e anda com a fita. A ordem da fila é a do núcleo, então a vez
+ * nem sempre é o primeiro quadro (uma ideia vem depois do que está exportando): aí a fita já abre com ela a dois
+ * terços da tela, entre a saudação e o botão do canto.
+ */
+function guiarPet(caixa) {
+  const fila = $('.hj-fila', caixa);
+  const guia = $('.hj-guia', caixa);
+  if (!fila || !guia) return () => {};
+  const sel = $('.hj-item.sel', fila);
+  const seguir = () => {
+    if (!sel) return;
+    const x = sel.offsetLeft - fila.scrollLeft;
+    guia.style.left = `${x + 26}px`;
+    guia.hidden = x < -sel.offsetWidth / 2 || x > fila.clientWidth - sel.offsetWidth / 2;
+  };
+  // a tela se redesenha sozinha enquanto exporta: onde a pessoa deixou a fita (o começo inclusive), ela fica
+  const aoRolar = () => { estado.hojeRolagem = fila.scrollLeft; seguir(); };
+  if (sel) fila.scrollLeft = estado.hojeRolagem ?? (sel === fila.firstElementChild ? 0 : Math.max(0, sel.offsetLeft - (fila.clientWidth - sel.offsetWidth) * .7));
+  fila.addEventListener('scroll', aoRolar, { passive: true });
+  seguir();
+  return () => fila.removeEventListener('scroll', aoRolar);
 }
 
 /** Abre o Short no passo certo: revisar e o que exporta vão ao estúdio; a ideia vira vídeo. */
@@ -2068,8 +2599,8 @@ function atualizarContador(h) {
 function passosDaRevisao(sh, gerando) {
   const noDrive = !!sh.noDrive;
   const temVideo = !!sh.arquivo && sh.estado === 'pronto';
-  const p = (n, nome, como) => `<span class="rv-p ${como}"><i>${como === 'feito' ? '✓' : n}</i>${nome}</span>`;
-  return `<div class="rv-passos">${p(1, 'Escolher', 'feito')}<span class="rv-traco feito"></span>${p(2, 'Revisar', noDrive ? 'feito' : 'agora')}<span class="rv-traco${noDrive ? ' feito' : ''}"></span>${p(3, 'Mandar pro Drive', noDrive ? 'feito' : temVideo && !gerando ? '' : 'longe')}</div>`;
+  const p = (n, nome, como) => `<li class="${como}"${como === 'agora' ? ' aria-current="step"' : ''}>${como === 'feito' ? '✓' : n} ${nome}</li>`;
+  return `<ol class="es-passos${noDrive ? ' feitos' : ''}">${p(1, 'Escolher', 'feito')}${p(2, 'Revisar', noDrive ? 'feito' : 'agora')}${p(3, 'Mandar pro Drive', noDrive ? 'feito' : temVideo && !gerando ? '' : 'longe')}</ol>`;
 }
 
 /** A barra de baixo: o que decidir agora sobre este Short, sempre à vista. `null` esconde. */
@@ -2105,7 +2636,7 @@ function barraDoEstudio(sh, d, gerando, caixa) {
     const o = b.dataset.barra;
     if (o === 'enviar') return clicar('[data-est="enviar"]');
     if (o === 'aprovar') return clicar('[data-est="aprovar"]');
-    if (o === 'gerar') return exportarShort(sh.id);
+    if (o === 'gerar') return acabouDeAprovar(sh.id) ? undefined : exportarShort(sh.id);
     if (o === 'drive') return tentar(() => api.abrirLink({ link: sh.drive.link }));
     if (o === 'descartar') {
       // dois cliques: o primeiro pergunta no próprio botão
@@ -2120,12 +2651,11 @@ function barraDoEstudio(sh, d, gerando, caixa) {
   }));
 }
 
-// ── a paleta de comandos (⌘K no Mac, Ctrl+K no PC) ──
+// ── a paleta de comandos (⌘K no Mac, Ctrl+K no Windows) ──
 
 /*
- * Pedir em vez de procurar o botão. "Fazer Shorts novos" abre a paleta já filtrada: a IA escolhe do
- * material, de uma pauta, ou a pessoa escolhe o vídeo. As ações são as mesmas dos botões das telas; a
- * paleta não decide nada.
+ * Pedir em vez de procurar o botão. Não há "a IA escolhe do material": quem diz de onde sai o próximo
+ * vídeo é a pessoa, pela pasta. As ações são as mesmas dos botões das telas; a paleta não decide nada.
  */
 const MAC = /Mac/.test(navigator.platform);
 /** Onde a busca procura. Quem digita o nome da rede (shorts, reels, tiktok) também acha os vídeos curtos. */
@@ -2133,37 +2663,24 @@ const textoDoComando = (c) => { const t = `${c.grupo} ${c.nome} ${c.sub || ''}`;
 function comandosDaPaleta() {
   const h = estado.hoje;
   const lista = [
-    { grupo: 'Fazer vídeos curtos', icone: '🎬', nome: 'Fazer vídeos curtos do material', sub: 'a IA escolhe os melhores trechos', fazer: () => rodarCortes() },
-    { grupo: 'Fazer vídeos curtos', icone: '📂', nome: 'Escolher o vídeo do Drive', sub: 'você escolhe; a IA corta só dele', fazer: () => { ir('shorts'); abrirEscolherTake(); } },
-    // o episódio da pauta às vezes traz anotação ("V5 [confirmar numeração…]"): na paleta, só o V5
-    ...(h?.pautas || []).slice(0, 6).map((p) => {
-      const ep = /^V\d+/.exec(p.episodio || '')?.[0];
-      const titulo = String(p.titulo || '').toLowerCase().replace(/^./, (c) => c.toUpperCase());
-      return { grupo: 'Fazer vídeos curtos', icone: '🎬', nome: ep ? `Fazer vídeos curtos do ${nomeEpisodio(ep)}` : 'Fazer vídeos curtos de uma pauta', sub: titulo.length > 60 ? `${titulo.slice(0, 58)}…` : titulo, fazer: () => rodarCortes(p.id) };
-    }),
+    { grupo: 'Fazer vídeos curtos', nome: 'Escolher as pastas do Drive', sub: 'uma ou mais; a IA corta só delas', fazer: irParaPastas },
+    { grupo: 'Fazer vídeos curtos', nome: 'Escolher um vídeo dessas pastas', sub: 'a IA corta só dele', fazer: () => { ir('shorts'); abrirEscolherTake(); } },
   ];
   const proximo = h?.fila?.find((s) => s.estacao === 'revisar');
-  if (proximo) lista.push({ grupo: 'Ir', icone: '▶️', nome: `Revisar “${proximo.titulo}”`, sub: 'o próximo da fila', fazer: () => abrirDaFila(proximo) });
+  if (proximo) lista.push({ grupo: 'Ir', nome: `Revisar “${proximo.titulo}”`, sub: 'o próximo da fila', fazer: () => abrirDaFila(proximo) });
   lista.push(
-    { grupo: 'Ir', icone: '🏠', nome: 'Hoje', fazer: () => ir('hoje') },
-    { grupo: 'Ir', icone: '🎞️', nome: 'Vídeos curtos (todos)', fazer: () => ir('shorts') },
-    { grupo: 'Ir', icone: '✨', nome: 'Perguntar ao Diretor', fazer: () => ir('diretor') },
-    { grupo: 'Ir', icone: '📺', nome: 'Episódios', fazer: () => ir('episodios') },
-    { grupo: 'Ir', icone: '🎬', nome: 'Editar o episódio longo', sub: 'na ordem, sem pausas, vícios e retakes', fazer: () => ir('longo') },
-    { grupo: 'Ir', icone: '📝', nome: 'Pautas e roteiros', fazer: () => ir('equipe') },
-    { grupo: 'Ir', icone: '🎯', nome: 'Referências', fazer: () => ir('radar') },
-    { grupo: 'Ir', icone: '⚙️', nome: 'Configurar', fazer: () => ir('ajustes') },
+    { grupo: 'Ir', nome: 'Hoje', fazer: () => ir('hoje') },
+    { grupo: 'Ir', nome: 'Vídeos curtos (todos)', fazer: () => ir('shorts') },
+    { grupo: 'Ir', nome: 'Perguntar ao Diretor', fazer: () => ir('diretor') },
+    { grupo: 'Ir', nome: 'Episódios', fazer: () => ir('episodios') },
+    { grupo: 'Ir', nome: 'Editar o episódio longo', sub: 'na ordem, sem pausas, vícios e retakes', fazer: () => ir('longo') },
+    { grupo: 'Ir', nome: 'Pautas e roteiros', fazer: () => ir('equipe') },
+    { grupo: 'Ir', nome: 'Referências', fazer: () => ir('radar') },
+    { grupo: 'Ir', nome: 'Configurar', fazer: () => ir('ajustes') },
   );
   return lista;
 }
-async function rodarCortes(pautaId) {
-  const p = api.canalRodar({ agente: 'cortes', pautaId });
-  erro('A IA está escolhendo os trechos (1 a 2 minutos). Os vídeos curtos aparecem em Hoje e exportam sozinhos.');
-  if (estado.tela === 'hoje') setTimeout(mostrarHoje, 400);
-  const r = await tentar(() => p);
-  if (r?.vazio) erro(r.motivo);
-  if (estado.tela === 'hoje') mostrarHoje();
-}
+function irParaPastas() { ir('shorts'); abrirPastas(); }
 async function abrirPaleta(filtro = '') {
   const dlg = $('#paleta');
   if (!dlg || dlg.open) return;
@@ -2178,7 +2695,7 @@ async function abrirPaleta(filtro = '') {
     visiveis = todos.filter((c) => !q || semAcentos(textoDoComando(c)).includes(q));
     marcado = Math.min(marcado, Math.max(0, visiveis.length - 1));
     let grupo = '';
-    $('#paleta-lista').innerHTML = visiveis.map((c, i) => `${c.grupo !== grupo ? `<div class="paleta-grupo">${esc((grupo = c.grupo))}</div>` : ''}<button class="paleta-item${i === marcado ? ' on' : ''}" data-i="${i}"><span>${c.icone}</span><span>${esc(c.nome)}${c.sub ? ` <small>· ${esc(c.sub)}</small>` : ''}</span>${i === marcado ? '<kbd>↵</kbd>' : ''}</button>`).join('') || '<div class="mini paleta-nada">Nada com esse nome.</div>';
+    $('#paleta-lista').innerHTML = visiveis.map((c, i) => `${c.grupo !== grupo ? `<div class="paleta-grupo">${esc((grupo = c.grupo))}</div>` : ''}<button class="paleta-item${i === marcado ? ' on' : ''}" data-i="${i}"><strong>${esc(c.nome)}</strong>${c.sub ? `<small>${esc(c.sub)}</small>` : ''}${i === marcado ? '<kbd>↵</kbd>' : ''}</button>`).join('') || '<div class="mini paleta-nada">Nada com esse nome.</div>';
     $$('#paleta-lista .paleta-item').forEach((b) => b.addEventListener('click', () => fazer(Number(b.dataset.i))));
   };
   const fazer = (i) => { const c = visiveis[i]; if (!c) return; dlg.close(); c.fazer(); };
@@ -2199,8 +2716,9 @@ document.addEventListener('keydown', (e) => {
   if ((MAC ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirPaleta(); }
 });
 $('#barra-comando')?.addEventListener('click', () => abrirPaleta());
-$('#barra-comando')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirPaleta(); } });
 if ($('#atalho-comando')) $('#atalho-comando').textContent = MAC ? '⌘K' : 'Ctrl K';
+// no Mac os três botões da janela moram dentro da faixa do topo; no Windows a barra é a do sistema
+document.documentElement.dataset.so = MAC ? 'mac' : 'outro';
 
 // ── Configurar o MovieIA: o primeiro uso ──
 
@@ -2210,58 +2728,64 @@ if ($('#atalho-comando')) $('#atalho-comando').textContent = MAC ? '⌘K' : 'Ctr
  * embaixo, para o que o primeiro uso não cobre.
  */
 const PASSO_TEXTO = {
-  canal: { sobre: 'Passo 1', titulo: 'Primeiro, <em>o seu canal.</em>', texto: 'Três respostas bastam para começar. O resto (cores, hashtags, referências) fica aqui embaixo.' },
-  google: { sobre: 'Passo 2', titulo: 'Agora, <em>conecte o Google.</em>', texto: 'É por ele que o app lê os seus vídeos e manda os vídeos curtos ao Drive. O MovieIA nunca apaga nem move arquivo seu.', ajuda: 'Você cria o seu próprio cliente em Google Cloud › APIs e serviços › Credenciais, do tipo “App para computador”. O passo a passo está no GUIA-DA-IA.md.' },
-  pasta: { sobre: 'Passo 3', titulo: 'Onde moram <em>os vídeos?</em>', texto: 'Cole o link da pasta do canal no Drive. Dentro dela, uma pasta “Youtube” com uma pasta por episódio.' },
-  youtube: { sobre: 'Passo 4 · opcional', titulo: 'Quer ver <em>o que viraliza?</em>', texto: 'Com a sua chave do YouTube, a tela Referências mostra o que está bombando no nicho. Dá para fazer depois.' },
-  primeiro: { sobre: 'Último passo', titulo: 'Agora, <em>o primeiro vídeo curto.</em>', texto: 'Escolha um vídeo. A IA assiste, acha os melhores trechos e monta os vídeos curtos. Você revisa e manda ao Drive.' },
+  canal: { sobre: 'Passo 1', titulo: 'Primeiro, o seu canal.', texto: 'Três respostas bastam para começar. O resto (cores, hashtags, referências) fica aqui embaixo.' },
+  google: { sobre: 'Passo 2', titulo: 'Agora, conecte o Google.', texto: 'É por ele que o app lê os seus vídeos e manda os vídeos curtos ao Drive. O MovieIA nunca apaga nem move arquivo seu.', ajuda: 'Você cria o seu próprio cliente em Google Cloud › APIs e serviços › Credenciais, do tipo “App para computador”. O passo a passo está no GUIA-DA-IA.md.' },
+  pasta: { sobre: 'Passo 3', titulo: 'Onde moram os vídeos?', texto: 'Cole o link da pasta do canal no Drive. Dentro dela, uma pasta “Youtube” com uma pasta por episódio.' },
+  youtube: { sobre: 'Passo 4 · opcional', titulo: 'Quer ver o que viraliza?', texto: 'Com a sua chave do YouTube, a tela Referências mostra o que está bombando no nicho. Dá para fazer depois.' },
+  primeiro: { sobre: 'Último passo', titulo: 'Agora, o primeiro vídeo curto.', texto: 'Escolha as pastas do Drive. A IA assiste, acha os melhores trechos e monta os vídeos curtos. Você revisa e manda ao Drive.' },
 };
-async function mostrarConfigurar() {
+async function mostrarConfigurar({ relogio = false } = {}) {
   const caixa = $('#configurar-caixa');
   const [e, a] = await Promise.all([tentar(() => api.configurar()), tentar(() => api.ajustes())]);
-  if (!e || !a || estado.tela !== 'ajustes' || !caixa) return;
+  if (estado.tela !== 'ajustes' || !caixa) return;
+  if (!e || !a) return leituraFalhou(caixa, 'Configurar', mostrarAjustes, { relogio: 'relogioAjustes', assinatura: 'cfAssinatura', ms: 4000 });
   const ver = estado.passoConfigurar && e.passos.some((p) => p.id === estado.passoConfigurar) ? estado.passoConfigurar : e.atual;
-  const volta = 2 * Math.PI * 150;
+  const faz = estado.cfAndando;
+  const assinatura = JSON.stringify([e, a, ver, !!faz.google]);
+  if (relogio && estado.cfAssinatura === assinatura) return;
+  estado.cfAssinatura = assinatura;
+
+  // no vermelho, rótulo e texto são grandes; o que é miúdo vai na tira preta
+  const campo = (id, rotulo, dica, { tipo = 'text', valor = '', classe = '' } = {}) => `<label for="${id}"${classe ? ` class="${classe}"` : ''}><span>${rotulo}</span><input id="${id}" type="${tipo}" placeholder="${dica}" value="${esc(valor)}" data-enter=".cg-principal" autocomplete="off" spellcheck="false"></label>`;
+  const principal = (o, rotulo, extra = '') => `<button type="button" class="btn cg-principal" data-cf="${o}"${extra}>${rotulo}</button>`;
+  const conectar = (o, rotulo) => (faz.google ? `<div class="cg-botoes">${principal(o, 'autorize no navegador…', ' disabled')}<button type="button" class="cg-pular" data-cf="conectar">Abrir de novo</button></div>` : principal(o, rotulo));
   const corpo = () => {
-    if (!ver) return `<div class="cf-etapa"><div class="yt-sobre hj-sobre">Tudo pronto</div><h1>O MovieIA está <em>configurado.</em></h1><p>Canal, Google, pasta e o primeiro vídeo curto no Drive. Os ajustes ficam aqui embaixo, se precisar mudar algo.</p><div class="linha-btn"><button class="btn grande-hj" data-cf="hoje">Ir para Hoje</button></div></div>`;
+    if (!ver) return `<p class="cg-sobre">Tudo pronto</p><h1>O MovieIA está configurado.</h1><p class="cg-texto">Canal, Google, pasta e o primeiro vídeo curto no Drive. Os ajustes ficam aqui embaixo, se precisar mudar algo.</p>${principal('hoje', 'Ir para Hoje')}`;
     const t = PASSO_TEXTO[ver];
     const feito = e.passos.find((p) => p.id === ver).feito;
-    let campos = '';
-    if (ver === 'canal') campos = `<div class="cf-campos"><input id="cf-canal" placeholder="Nome do canal" value="${esc(a.perfil.canal)}"><input id="cf-criador" placeholder="Quem grava" value="${esc(a.perfil.criador)}"><input id="cf-assunto" placeholder="Do que o canal fala" value="${esc(a.perfil.assunto)}"></div><div class="linha-btn"><button class="btn grande-hj" data-cf="canal">Guardar</button></div>`;
-    if (ver === 'google') {
-      campos = a.temCliente
-        ? `<div class="linha-btn"><button class="btn grande-hj" data-cf="conectar">${a.google.conectado ? 'Conectar de novo' : 'Conectar com o Google'}</button></div>`
-        : `<div class="cf-campos"><input id="cf-id" placeholder="ID do cliente" autocomplete="off" spellcheck="false"><input id="cf-segredo" placeholder="Segredo do cliente" autocomplete="off" spellcheck="false"></div><div class="linha-btn"><button class="btn grande-hj" data-cf="cliente">Guardar e conectar</button></div>`;
-    }
-    if (ver === 'pasta') campos = `<div class="cf-campos"><input id="cf-pasta" placeholder="drive.google.com/drive/folders/…" value="${esc(a.pasta || '')}" spellcheck="false"></div><div class="linha-btn"><button class="btn grande-hj" data-cf="pasta">Usar esta pasta</button></div>`;
-    if (ver === 'youtube') campos = `<div class="cf-campos"><input id="cf-yt" placeholder="Chave da API (AIza…)" autocomplete="off" spellcheck="false"></div><div class="linha-btn"><button class="btn grande-hj" data-cf="yt">Guardar</button><button class="btn sutil" data-cf="pular">Pular por agora</button></div>`;
-    if (ver === 'primeiro') campos = `<div class="linha-btn"><button class="btn grande-hj" data-cf="escolher"${e.podeEnviar ? '' : ' disabled title="falta o Google e a pasta"'}>Escolher o vídeo</button></div>`;
-    return `<div class="cf-etapa"><div class="yt-sobre hj-sobre">${t.sobre}${feito ? ' · ✓ feito' : ''}</div><h1>${t.titulo}</h1><p>${t.texto}</p>${campos}${t.ajuda ? `<div class="mini cf-ajuda">${t.ajuda}</div>` : ''}</div>`;
+    const campos = {
+      canal: () => `<div class="cg-campos">${campo('cf-canal', 'Nome do canal', 'como aparece na rede', { valor: a.perfil.canal })}${campo('cf-criador', 'Quem grava', 'o seu nome', { valor: a.perfil.criador })}${campo('cf-assunto', 'Do que o canal fala', 'ex.: marcenaria para iniciantes', { valor: a.perfil.assunto, classe: 'cg-largo' })}</div>${principal('canal', 'Guardar')}`,
+      google: () => (a.temCliente ? conectar('conectar', a.google.conectado ? 'Conectar de novo' : 'Conectar com o Google')
+        : `<div class="cg-campos">${campo('cf-id', 'ID do cliente', 'ID do cliente')}${campo('cf-segredo', 'Segredo do cliente', 'Segredo do cliente', { tipo: 'password' })}</div>${conectar('cliente', 'Guardar e conectar')}`),
+      pasta: () => `<div class="cg-campos um">${campo('cf-pasta', 'Link da pasta', 'drive.google.com/drive/folders/…', { valor: a.pasta || '' })}</div>${principal('pasta', 'Usar esta pasta')}`,
+      youtube: () => `<div class="cg-campos um">${campo('cf-yt', 'Chave do YouTube', 'Chave da API (AIza…)', { tipo: 'password' })}</div><div class="cg-botoes">${principal('yt', 'Guardar')}<button type="button" class="cg-pular" data-cf="pular">Pular por agora</button></div>`,
+      primeiro: () => `${principal('escolher', 'Escolher as pastas', e.podeEnviar ? '' : ' disabled')}${e.podeEnviar ? '' : '<p class="cg-ajuda">falta o Google e a pasta</p>'}`,
+    };
+    return `<p class="cg-sobre">${t.sobre}${feito ? ' · ✓ feito' : ''} · ${e.porcento}% configurado</p><h1>${t.titulo}</h1><p class="cg-texto">${t.texto}</p>${campos[ver]()}${t.ajuda ? `<p class="cg-ajuda">${t.ajuda}</p>` : ''}`;
   };
-  caixa.innerHTML = `<div class="cf">
-    <div class="cf-anel"><svg viewBox="0 0 320 320"><circle class="fundo" cx="160" cy="160" r="150"/><circle class="frente" cx="160" cy="160" r="150" style="stroke-dasharray:${volta};stroke-dashoffset:${volta * (1 - e.porcento / 100)}"/></svg><div class="cf-meio"><b>${e.porcento}%</b><small>configurado</small></div></div>
-    <div>
-      <div class="cf-marcos">${e.passos.map((p, i) => `<button class="cf-marco${p.id === ver ? ' on' : ''}${p.feito ? ' feito' : ''}" data-cf-passo="${p.id}">${p.feito ? '✓' : String(i + 1).padStart(2, '0')} ${esc(p.nome)}</button>`).join('')}</div>
-      ${corpo()}
-    </div>
-  </div>`;
-  const depois = () => { estado.passoConfigurar = null; mostrarAjustes(); };
-  caixa.querySelectorAll('[data-cf-passo]').forEach((b) => b.addEventListener('click', () => { estado.passoConfigurar = b.dataset.cfPasso; mostrarConfigurar(); }));
-  caixa.querySelectorAll('[data-cf]').forEach((b) => b.addEventListener('click', async () => {
+  // a contagem da ponta do filme: o disco enche com o que já foi feito, e o número é o passo da vez
+  const qual = e.passos.findIndex((p) => p.id === ver) + 1;
+  trocarSemPerder(caixa, `<section class="cg-guia">
+      <div class="cg-conta${ver ? '' : ' pronta'}" style="--p:${e.porcento}" role="img" aria-label="${e.porcento}% configurado"><b>${qual || `${e.porcento}%`}</b></div>
+      <div class="cg-etapa">${corpo()}</div>
+    </section>
+    <div class="cg-marcos">${e.passos.map((p, i) => `<button type="button" class="${[p.id === ver ? 'on' : '', p.feito ? 'feito' : ''].join(' ').trim()}" data-cf-passo="${p.id}"${p.id === ver ? ' aria-current="step"' : ''}><b>${p.feito ? '✓' : String(i + 1).padStart(2, '0')}</b>${esc(p.nome)}${p.feito ? '<span class="ro-so"> feito</span>' : ''}</button>`).join('')}</div>`);
+  caixa.dataset.pronta = '1';
+  ligarEnter(caixa);
+
+  const depois = (...ids) => { limparCampos(...ids); estado.passoConfigurar = null; mostrarAjustes(); };
+  $$('[data-cf-passo]', caixa).forEach((b) => b.addEventListener('click', () => { estado.passoConfigurar = b.dataset.cfPasso; mostrarConfigurar(); }));
+  $$('[data-cf]', caixa).forEach((b) => b.addEventListener('click', async () => {
     const o = b.dataset.cf;
     if (o === 'hoje') return ir('hoje');
-    if (o === 'escolher') { ir('hoje'); return abrirPaleta('Fazer vídeos curtos'); }
-    if (o === 'canal') { if (await tentar(() => api.perfilDefinir({ campos: { canal: $('#cf-canal').value, criador: $('#cf-criador').value, assunto: $('#cf-assunto').value } }))) depois(); return; }
+    if (o === 'escolher') return irParaPastas();
+    if (o === 'canal') { if (await tentar(() => api.perfilDefinir({ campos: { canal: $('#cf-canal').value, criador: $('#cf-criador').value, assunto: $('#cf-assunto').value } }))) depois('cf-canal', 'cf-criador', 'cf-assunto'); return; }
     if (o === 'pular') { if (await tentar(() => api.configurarPularYoutube())) depois(); return; }
-    if (o === 'yt') { if (await tentar(() => api.youtubeChave({ chave: $('#cf-yt').value }))) depois(); return; }
-    if (o === 'pasta') { if (await tentar(() => api.drivePasta({ link: $('#cf-pasta').value }))) depois(); return; }
+    if (o === 'yt') { if (await tentar(() => api.youtubeChave({ chave: $('#cf-yt').value }))) depois('cf-yt'); return; }
+    if (o === 'pasta') { if (await tentar(() => api.drivePasta({ link: $('#cf-pasta').value }))) depois('cf-pasta'); return; }
     if (o === 'cliente' && !(await tentar(() => api.googleCliente({ clientId: $('#cf-id').value, clientSecret: $('#cf-segredo').value })))) return;
-    if (o === 'cliente' || o === 'conectar') {
-      b.disabled = true;
-      b.textContent = 'autorize no navegador…';
-      await tentar(() => api.googleConectar());
-      depois();
-    }
+    // conectou: vai ao passo seguinte. Se não, fica neste, para tentar de novo
+    if (await conectarGoogle()) depois();
   }));
 }
 
@@ -2282,27 +2806,101 @@ const MOTIVO_LONGO = {
   retake: ['Retakes', 'a frase refeita; fica a última versão'],
   sugestao: ['“tipo”, “né”', 'às vezes são da frase: desligados até você ligar'],
 };
-const mmssLongo = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const mmssLongo = mmss;
 const virgula = (n) => String(n).replace('.', ',');
 // um <video> só: toca o vídeo leve do take ou, sem ele, só o áudio
 const audioLongo = document.createElement('video');
 audioLongo.preload = 'auto';
 audioLongo.playsInline = true;
-function pararLongo() { audioLongo.pause(); estado.longoTocando = null; }
+function pararLongo() {
+  // o vídeo ainda carregando tocava ao terminar, já em outra tela: o pedido pendente morre aqui
+  estado.longoPedido = (estado.longoPedido || 0) + 1;
+  audioLongo.pause();
+  videoApoio.pause();
+  estado.longoTocando = null;
+}
+// a resolução e o código escolhidos: antes voltavam ao primeiro a cada redesenho
+estado.longoAlvo = '4k';
+estado.longoCodec = 'h264';
+const ALVOS_LONGO = [['4k', '4K'], ['2k', '2K'], ['1080', '1080p']];
+const CODECS_LONGO = [['h264', 'H.264'], ['hevc', 'HEVC (menor)'], ['prores', 'ProRes (pesado)']];
 
-async function mostrarLongo() {
+/** O trabalho mudou de estado: redesenha já ou, se a pessoa está com a mão em algo, assim que ela soltar. */
+function redesenharLongo() {
+  if (estado.tela !== 'longo') return undefined;
+  if (!maoOcupada()) return mostrarLongo();
+  estado.longoAssinatura = null; // o botão que ficou travado precisa voltar mesmo se nada mais mudou
+  return marcarRelogio('relogioLongo', mostrarLongo, 1000);
+}
+/** Um trabalho demorado: mostra que começou, espera e redesenha no fim, dando certo ou não. */
+async function trabalharNoLongo(p) {
+  setTimeout(redesenharLongo, 400);
+  const r = await tentar(() => p);
+  await redesenharLongo();
+  return r;
+}
+
+/** Com a mão no meio de algo (arrastando, ou com palavras escolhidas), o relógio espera. */
+const escolhendoPalavras = () => { const s = getSelection(); return !s.isCollapsed && !!$('#lg-texto')?.contains(s.anchorNode); };
+const maoOcupada = () => estado.longoMao || escolhendoPalavras();
+document.addEventListener('pointerdown', (e) => { estado.longoMao = !!e.target.closest?.('#longo-caixa'); });
+for (const fim of ['pointerup', 'pointercancel']) document.addEventListener(fim, () => { estado.longoMao = false; });
+
+/** O que muda o desenho, sem as palavras: um episódio tem milhares, e o relógio compara a cada 3 s. */
+const assinaturaDoLongo = (eps, d) => JSON.stringify([eps, d.assinatura, d.vista, d.opcoes, d.ordem, d.temRoteiro, d.aprovado?.em, d.aprovadoAntes, !!d.linha, d.podeDesfazer, d.zoomLigado, !!d.transcrevendo,
+  d.takes.map((t) => [t.id, t.transcrito, t.temLeve, t.temAudio, t.cena?.n]), [...d.apoios, ...d.textos].map((x) => [x.id, x.ini, x.fim, x.temLeve])]);
+
+async function mostrarLongo({ relogio = false } = {}) {
   const caixa = $('#longo-caixa');
+  // várias mexidas seguidas pedem vários desenhos: só vale a leitura mais nova
+  const vez = (estado.longoVez = (estado.longoVez || 0) + 1);
+  const passou = () => estado.tela !== 'longo' || vez !== estado.longoVez;
+  const falhou = () => leituraFalhou(caixa, 'Editar o episódio longo', mostrarLongo, { relogio: 'relogioLongo', assinatura: 'longoAssinatura', ms: 3000 });
   const eps = await tentar(() => api.longoEpisodios());
-  if (!eps || estado.tela !== 'longo' || !caixa) return;
+  if (passou()) return;
+  if (!eps) return falhou();
   if (!eps.length) {
-    caixa.innerHTML = '<h1>Editar o episódio longo</h1><div class="traco-titulo"></div><div class="vazio" style="margin-top:24px">Nenhum episódio com gravações ainda. No Drive, elas ficam em “Youtube › N. Título”, soltas dentro da pasta do episódio. Já estão lá? Na tela Vídeos curtos, clique em “Ler o Drive”.</div>';
+    clearTimeout(estado.relogioLongo);
+    Object.assign(estado, { longoDados: null, longoAssinatura: null });
+    caixa.innerHTML = `<div class="ro-faixa"><h1>Editar o episódio longo</h1></div><div class="ro-vazio">${pet('dormindo')}<div><h2>Nenhum episódio com gravações ainda.</h2><p>No Drive, elas ficam em “Youtube › N. Título”, soltas dentro da pasta do episódio. O app lê o Drive quando você escolhe as pastas em Vídeos curtos.</p></div></div>`;
+    caixa.dataset.pronta = '1';
     return;
   }
   if (!estado.longoEp || !eps.some((e) => e.ep === estado.longoEp)) estado.longoEp = (eps.find((e) => e.comPalavras) || eps[eps.length - 1]).ep;
   const ep = estado.longoEp;
   const d = await tentar(() => api.longoEdicao({ ep }));
-  if (!d || estado.tela !== 'longo' || estado.longoEp !== ep) return;
+  if (passou()) return;
+  if (!d) {
+    // este episódio não abriu: a tela continua no que já estava nela
+    if (estado.longoDados) estado.longoEp = estado.longoDados.ep;
+    return falhou();
+  }
+
+  // um relógio só. O passo do trabalho troca no lugar; a tela inteira, só se algo mudou de verdade
+  clearTimeout(estado.relogioLongo);
+  if (d.transcrevendo) marcarRelogio('relogioLongo', mostrarLongo, 3000);
+  const assinatura = assinaturaDoLongo(eps, d);
+  if (relogio && estado.longoAssinatura === assinatura) {
+    const etapa = $('#lg-etapa');
+    if (etapa) etapa.textContent = d.transcrevendo || '';
+    return;
+  }
+  if (relogio && maoOcupada()) return marcarRelogio('relogioLongo', mostrarLongo, 1000);
+  estado.longoAssinatura = assinatura;
+  // na proposta o id é a posição: se a lista mudou, o escolhido já é outro pedaço, e o Delete o apagaria
+  const antes = estado.longoDados;
+  // (a proposta virou a lista editada: o id só vale se ainda for o mesmo pedaço do mesmo take)
+  const trecho = (x) => x?.pedacos?.find((p) => p.id === estado.longoSel);
+  const mesmo = (a, b) => !!a && !!b && a.take === b.take && a.de < b.ate && b.de < a.ate;
+  if (antes?.ep === ep && antes.vista !== d.vista && (!d.linha || (!antes.linha && !mesmo(trecho(antes), trecho(d))))) {
+    estado.longoSel = null;
+    if (document.activeElement?.matches('.lg-bloco')) document.activeElement.blur();
+  }
   estado.longoDados = d;
+  if (!relogio) estado.longoJogarFora = false;
+  // o que estava escolhido pode ter saído na última mexida
+  for (const [k, lista] of [['longoSel', d.pedacos], ['longoSelApoio', d.apoios], ['longoSelTexto', d.textos]]) if (!lista.some((x) => x.id === estado[k])) estado[k] = null;
+
   const porMotivo = {};
   for (const c of d.cortes) {
     porMotivo[c.motivo] ||= { todos: 0, ligados: 0, seg: 0 };
@@ -2310,91 +2908,108 @@ async function mostrarLongo() {
     if (c.ligado) { porMotivo[c.motivo].ligados++; porMotivo[c.motivo].seg += c.segundos; }
   }
   const semPalavras = d.semPalavras.length;
-  const scroll = $('main').scrollTop;
-  caixa.innerHTML = `
-    <div class="hj-cabeca">
-      <div>
-        <div class="yt-sobre hj-sobre">Editar o episódio longo · ${esc(ep)}</div>
-        <h1>De ${mmssLongo(d.bruto)} <em>para ${mmssLongo(d.fica)}</em></h1>
-        <div class="traco-titulo"></div>
-      </div>
-      <div class="lg-aprovar">${d.aprovado ? `<span class="lg-ok">✓ Aprovada em ${esc(quandoFoi(d.aprovado.em))}</span><button class="btn sutil" id="lg-premiere" title="Para o Premiere: a sequência com os cortes, apontando para os originais">XML do Premiere</button><select id="lg-alvo" title="Resolução"><option value="4k">4K</option><option value="2k">2K</option><option value="1080">1080p</option></select><select id="lg-codec" title="Código"><option value="h264">H.264</option><option value="hevc">HEVC (menor)</option><option value="prores">ProRes (pesado)</option></select><button class="btn grande-hj" id="lg-exportar" title="O vídeo já cortado, em alta, para arrastar para o CapCut. Os trechos vêm do Drive; a privacidade é conferida antes">Exportar para o CapCut</button>` : `${d.aprovadoAntes ? '<span class="mini">mudou depois da aprovação</span>' : ''}<button class="btn grande-hj" id="lg-aprovar"${semPalavras === d.takes.length ? ' disabled' : ''}>Aprovar a edição</button>`}</div>
-    </div>
-    <div class="lg-eps">${eps.map((e) => `<button class="lg-ep${e.ep === ep ? ' on' : ''}" data-lg-ep="${esc(e.ep)}"><b>${esc(e.ep)}</b><small>${e.takes} takes · ${mmssLongo(e.segundos)}${e.comPalavras < e.takes ? ` · ${e.comPalavras} transcritos` : ''}${e.aprovado ? ' · ✓' : ''}</small></button>`).join('')}</div>
-    ${d.transcrevendo ? `<div class="frase sh-escrevendo"><i class="pulso"></i><div><b>Trabalhando:</b> ${esc(d.transcrevendo)}… Dá para mexer no resto enquanto isso.</div></div>`
-      : semPalavras ? `<div class="frase atencao hj-aviso"><div><b>${semPalavras} de ${d.takes.length} take${semPalavras > 1 ? 's' : ''} ainda sem as palavras.</b> Eles entram inteiros, sem corte, até serem transcritos (o áudio vem do Drive, sem baixar o vídeo).</div><button class="btn pequeno" id="lg-transcrever">Transcrever ${semPalavras}</button></div>` : ''}
-    <div class="lg-controles bloco">
-      <div class="lg-filtros">${Object.entries(MOTIVO_LONGO).filter(([m]) => porMotivo[m]).map(([m, [nome, dica]]) => {
-        const p = porMotivo[m];
-        const tudo = p.ligados === p.todos;
-        return `<button class="lg-filtro m-${m}${p.ligados ? ' on' : ''}" data-lg-motivo="${m}" data-ligar="${tudo ? '0' : '1'}" title="${esc(dica)} — clique para ${tudo ? 'desligar' : 'ligar'} todos"><i></i><b>${nome}</b><small>${p.ligados}/${p.todos}${p.seg ? ` · ${mmssLongo(p.seg)}` : ''}</small></button>`;
-      }).join('') || '<span class="mini">Nada para cortar ainda.</span>'}</div>
-      <div class="lg-ajustes">
-        ${d.temRoteiro ? `<div class="lg-ordem"><span>Ordem</span><button class="${d.ordem !== 'roteiro' ? 'on' : ''}" data-lg-ordem="gravacao">da gravação</button><button class="${d.ordem === 'roteiro' ? 'on' : ''}" data-lg-ordem="roteiro" title="o agente diz em que cena do roteiro entra cada take (uns 30 s, uma vez)">do roteiro</button></div>` : ''}
-        <label>Pausa a partir de <b id="lg-pausa-v">${virgula(d.opcoes.pausa)} s</b><input type="range" id="lg-pausa" min="0.3" max="2" step="0.1" value="${d.opcoes.pausa}"></label>
-        <label>Respiro que fica <b id="lg-respiro-v">${virgula(d.opcoes.respiro)} s</b><input type="range" id="lg-respiro" min="0" max="0.5" step="0.05" value="${d.opcoes.respiro}"></label>
-      </div>
-    </div>
-    ${timelineHtml(d)}
-    <div class="lg-corpo">
-      <div class="lg-texto" id="lg-texto">${d.linha ? '<div class="frase lg-aviso-linha"><div><b>Editando pela timeline.</b> O texto mostra o que ficou; o que você tirou aparece apagado. A proposta automática (pausa, respiro, cortes) fica parada até você voltar a ela.</div></div>' : ''}${d.takes.map((t, i) => takeLongoHtml(t, i, d)).join('')}</div>
-      <aside class="lg-player bloco">
-        <div class="yt-sobre">Como usar</div>
-        <div class="lg-legenda">${Object.entries(MOTIVO_LONGO).map(([m, [nome]]) => `<span class="m-${m}"><i></i>${nome}</span>`).join('')}</div>
-        <p class="mini">${d.linha ? 'Escolha palavras com o mouse e aperte Delete para tirar do vídeo; clique no que saiu (apagado) para devolver. Clique numa palavra para tocar dali. Na timeline: arraste as bordas, arraste o bloco para mudar de lugar, B corta no ponto, Delete apaga, ⌘Z desfaz.' : 'Riscado sai; clique para desfazer. Pontilhado foi desfeito (ou é sugestão): clique para cortar. Escolha palavras com o mouse e aperte Delete para tirar do vídeo. Clique numa palavra para tocar dali. Na timeline: B corta, Delete apaga, arraste bordas e blocos.'} Espaço toca e pausa.</p>
+  const andando = !!d.transcrevendo;
+  const espera = andando ? ' disabled title="espere o que está rodando terminar"' : '';
+  const opcoes = (lista, atual) => lista.map(([v, nome]) => `<option value="${v}"${v === atual ? ' selected' : ''}>${nome}</option>`).join('');
+  const rolagem = $('main').scrollTop;
+  const fita = $('.lg-eps', caixa)?.scrollLeft;
+  const palavra = document.activeElement?.closest?.('#lg-texto [data-de]')?.dataset;
+  trocarSemPerder(caixa, `
+    <div class="lg-eps" role="group" aria-label="Episódio">${eps.map((e) => `<button type="button" class="${e.ep === ep ? 'on' : ''}" aria-pressed="${e.ep === ep}" data-lg-ep="${esc(e.ep)}"><b>${esc(e.ep)}</b> ${e.takes} takes · ${mmssLongo(e.segundos)}${e.comPalavras < e.takes ? ` · ${e.comPalavras} transcritos` : ''}${e.aprovado ? ' · ✓' : ''}</button>`).join('')}</div>
+    <section class="lg-palco">
+      <div class="lg-monitor" id="lg-monitor"><p class="lg-sem-video" hidden></p></div>
+      <div class="lg-diz"><p>Editar o episódio longo · ${esc(ep)}</p>
+        <h1>De ${mmssLongo(d.bruto)} para ${mmssLongo(d.fica)}</h1>
+        ${d.aprovado ? `<p>✓ Aprovada em ${esc(quandoFoi(d.aprovado.em))}</p>` : d.aprovadoAntes ? '<p>mudou depois da aprovação</p>' : ''}
+        <div class="lg-saida">${d.aprovado ? `<button type="button" class="btn preto" id="lg-premiere"${espera || ' title="Para o Premiere: a sequência com os cortes, apontando para os originais"'}>XML do Premiere</button>
+          <select id="lg-alvo" aria-label="Resolução" title="Resolução">${opcoes(ALVOS_LONGO, estado.longoAlvo)}</select><select id="lg-codec" aria-label="Código" title="Código">${opcoes(CODECS_LONGO, estado.longoCodec)}</select>
+          <button type="button" class="btn" id="lg-exportar"${espera || ' title="O vídeo já cortado, em alta, para arrastar para o CapCut. Os trechos vêm do Drive; a privacidade é conferida antes"'}>Exportar para o CapCut</button>`
+    : `<button type="button" class="btn" id="lg-aprovar"${semPalavras === d.takes.length ? ' disabled' : ''}>Aprovar a edição</button>`}</div></div>
+      ${pet(andando ? 'trabalhando' : d.aprovado ? 'feliz' : 'pensativo', 'contorno')}
+    </section>
+    ${andando ? `<div class="lg-aviso"><div class="ro-nota" role="status"><i class="pulso"></i><p><b>Trabalhando: <span id="lg-etapa">${esc(d.transcrevendo)}</span>…</b> Dá para mexer no resto enquanto isso.</p></div></div>` : ''}
+    ${timelineHtml(d, andando)}
+    <div class="lg-baixo">
+      <aside>
+        <div class="lg-filtros" role="group" aria-label="Cortes por motivo">${Object.entries(MOTIVO_LONGO).filter(([m]) => porMotivo[m]).map(([m, [nome, dica]]) => {
+    const p = porMotivo[m];
+    const tudo = p.ligados === p.todos;
+    return `<button type="button" class="lg-filtro m-${m}${p.ligados ? ' on' : ''}" aria-pressed="${tudo ? 'true' : p.ligados ? 'mixed' : 'false'}" data-lg-motivo="${m}" data-ligar="${tudo ? '0' : '1'}" title="${esc(dica)} — clique para ${tudo ? 'desligar' : 'ligar'} todos"><i></i>${nome}<small>${p.ligados}/${p.todos}${p.seg ? ` · ${mmssLongo(p.seg)}` : ''}</small></button>`;
+  }).join('') || '<p class="lg-fraco">Nada para cortar ainda.</p>'}</div>
+        ${d.temRoteiro ? `<div class="lg-ordem" role="group" aria-label="Ordem dos takes"><span>Ordem</span>${[['gravacao', 'da gravação'], ['roteiro', 'do roteiro']].map(([k, nome]) => { const on = (d.ordem === 'roteiro') === (k === 'roteiro'); return `<button type="button" class="btn pequeno${on ? '' : ' sutil'}" aria-pressed="${on}" data-lg-ordem="${k}"${k === 'roteiro' ? ' title="o agente diz em que cena do roteiro entra cada take (uns 30 s, uma vez)"' : ''}>${nome}</button>`; }).join('')}</div>` : ''}
+        <label class="lg-ajuste"><span>Pausa a partir de <b id="lg-pausa-v">${virgula(d.opcoes.pausa)} s</b></span><input type="range" id="lg-pausa" min="0.3" max="2" step="0.1" value="${d.opcoes.pausa}"></label>
+        <label class="lg-ajuste"><span>Respiro que fica <b id="lg-respiro-v">${virgula(d.opcoes.respiro)} s</b></span><input type="range" id="lg-respiro" min="0" max="0.5" step="0.05" value="${d.opcoes.respiro}"></label>
+        <h2>Como usar</h2>
+        <p class="lg-fraco">${d.linha ? 'Escolha palavras com o mouse e aperte Delete para tirar do vídeo; clique no que saiu (apagado) para devolver.' : 'Riscado sai; clique para desfazer. Pontilhado foi desfeito (ou é sugestão): clique para cortar. Escolha palavras com o mouse e aperte Delete para tirar do vídeo.'} Clique numa palavra para tocar dali. Na timeline: arraste as bordas, arraste o bloco para mudar de lugar, B corta no ponto, Delete apaga, ⌘Z desfaz. Espaço toca e pausa.</p>
+        <p class="lg-fraco">Pelo teclado: setas andam entre as palavras e entre os blocos; com Shift, escolhem palavras ou aparam o fim do bloco (Shift+Alt, o começo); Alt e seta mudam o bloco de lugar.</p>
       </aside>
-    </div>`;
-  $('main').scrollTop = scroll;
+      <section class="lg-falas" id="lg-texto" aria-label="O que foi dito">
+        ${semPalavras ? `<div class="ro-nota"><p><b>${semPalavras} de ${d.takes.length} takes ainda sem as palavras.</b> Eles entram inteiros, sem corte, até serem transcritos (o áudio vem do Drive, sem baixar o vídeo).</p><button type="button" class="btn" id="lg-transcrever"${espera}>Transcrever ${semPalavras}</button></div>` : ''}
+        ${d.linha ? '<p class="lg-fraco"><b>Editando pela timeline.</b> O texto mostra o que ficou; o que você tirou aparece apagado. A proposta automática (pausa, respiro, cortes) fica parada até você voltar a ela.</p>' : ''}
+        ${d.takes.map((t, i) => takeLongoHtml(t, i, d)).join('')}</section>
+    </div>`);
+  caixa.dataset.pronta = '1';
+  // o vídeo volta ao monitor no mesmo passo: fora da página por mais que isso, o navegador o pausa
+  ligarTimeline(caixa, d);
+  if (fita) $('.lg-eps', caixa).scrollLeft = fita;
+  $('.lg-eps .on', caixa).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('main').scrollTop = rolagem;
+  // a palavra em foco pode ter mudado de estado (cortada, devolvida): volta para o lugar dela
+  if (palavra && document.activeElement === document.body) focarPalavra($(`#lg-texto [data-i="${palavra.i}"][data-de="${palavra.de}"]`));
+  acompanharEdicao(d);
 
-  caixa.querySelectorAll('[data-lg-ep]').forEach((b) => b.addEventListener('click', () => { pararLongo(); Object.assign(estado, { longoEp: b.dataset.lgEp, longoT: 0, longoSel: null, longoZoom: null, longoScroll: undefined }); mostrarLongo(); }));
-  $('#lg-aprovar')?.addEventListener('click', async () => { if (await tentar(() => api.longoAprovar({ ep }))) { erro('Edição aprovada. Agora dá para gerar o XML do Premiere.'); mostrarLongo(); } });
+  $$('[data-lg-ep]', caixa).forEach((b) => b.addEventListener('click', () => { pararLongo(); Object.assign(estado, { longoEp: b.dataset.lgEp, longoT: 0, longoSel: null, longoSelApoio: null, longoSelTexto: null, longoZoom: null, longoScroll: undefined }); mostrarLongo(); }));
+  $('#lg-aprovar')?.addEventListener('click', async () => { if (await tentar(() => api.longoAprovar({ ep, vista: d.vista }))) erro('Edição aprovada. Agora dá para gerar o XML do Premiere.'); mostrarLongo(); });
+  $('#lg-alvo')?.addEventListener('change', (e) => { estado.longoAlvo = e.target.value; });
+  $('#lg-codec')?.addEventListener('change', (e) => { estado.longoCodec = e.target.value; });
   $('#lg-premiere')?.addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    const p = api.longoPremiere({ ep });
-    setTimeout(mostrarLongo, 400);
-    const r = await tentar(() => p);
-    if (r) erro(`XML pronto (${r.pedacos} pedaços, ${mmssLongo(r.fica)}). No Premiere: Arquivo › Importar.${r.faltam.length ? ` Os brutos ainda não estão na pasta: use “Baixar os brutos” ou o “Link Media” do Premiere.` : ''}`);
-    if (estado.tela === 'longo') mostrarLongo();
+    e.currentTarget.disabled = true;
+    const r = await trabalharNoLongo(api.longoPremiere({ ep }));
+    if (r) erro(`XML pronto (${r.pedacos} pedaços, ${mmssLongo(r.fica)}). No Premiere: Arquivo › Importar.${r.faltam.length ? ' Os brutos ainda não estão na pasta: aponte onde estão pelo “Link Media” do Premiere.' : ''}`);
   });
   $('#lg-exportar')?.addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    const p = api.longoExportar({ ep, alvo: $('#lg-alvo').value, codec: $('#lg-codec').value });
-    setTimeout(mostrarLongo, 400);
-    const r = await tentar(() => p);
-    if (r) erro(`Pré-pronto exportado (${mmssLongo(r.segundos)}, ${(r.mb / 1024).toFixed(1)} GB). Arraste para o CapCut.${r.momentos.length ? ` Borrado: ${r.momentos.length} momento(s) com dado sensível.` : ' Nenhum dado sensível nos quadros.'}`);
-    if (estado.tela === 'longo') mostrarLongo();
+    e.currentTarget.disabled = true;
+    const r = await trabalharNoLongo(api.longoExportar({ ep, alvo: estado.longoAlvo, codec: estado.longoCodec }));
+    if (r) erro(`Pré-pronto exportado (${mmssLongo(r.segundos)}, ${virgula((r.mb / 1024).toFixed(1))} GB). Arraste para o CapCut.${r.momentos.length ? ` Borrado: ${r.momentos.length} momento(s) com dado sensível.` : ' Nenhum dado sensível nos quadros.'}`);
   });
   $('#lg-transcrever')?.addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    const p = api.longoTranscrever({ ep });
-    setTimeout(mostrarLongo, 400);
-    const r = await tentar(() => p);
+    e.currentTarget.disabled = true;
+    const r = await trabalharNoLongo(api.longoTranscrever({ ep }));
     if (r?.falhas?.length) erro(`${r.falhas.length} take(s) não transcreveram: ${r.falhas.map((f) => `${f.nome} (${f.motivo})`).join(' · ')}`);
-    if (estado.tela === 'longo') mostrarLongo();
   });
-  caixa.querySelectorAll('[data-lg-motivo]').forEach((b) => b.addEventListener('click', async () => {
-    if (await tentar(() => api.longoMotivo({ ep, motivo: b.dataset.lgMotivo, ligado: b.dataset.ligar === '1' }))) mostrarLongo();
+  $$('[data-lg-motivo]', caixa).forEach((b) => b.addEventListener('click', async () => {
+    if (await tentar(() => api.longoMotivo({ ep, motivo: b.dataset.lgMotivo, ligado: b.dataset.ligar === '1' })) !== null) mostrarLongo();
   }));
-  caixa.querySelectorAll('[data-lg-ordem]').forEach((b) => b.addEventListener('click', async () => {
+  $$('[data-lg-ordem]', caixa).forEach((b) => b.addEventListener('click', async () => {
     const pelo = b.dataset.lgOrdem;
-    if (pelo === 'roteiro' && !d.takes.some((t) => t.cena)) {
+    if (pelo === 'roteiro' && !d.temCenas) {
       // a primeira vez, o agente diz as cenas (e já põe na ordem do roteiro)
-      const p = api.longoCenas({ ep });
-      setTimeout(mostrarLongo, 400);
-      if (await tentar(() => p)) erro('Os takes estão na ordem do roteiro. Cada um mostra a cena em que entra.');
-      return mostrarLongo();
+      if (await trabalharNoLongo(api.longoCenas({ ep }))) erro('Os takes estão na ordem do roteiro. Cada um mostra a cena em que entra.');
+      return;
     }
     if (await tentar(() => api.longoAjustar({ ep, opcoes: { ordem: pelo } }))) mostrarLongo();
   }));
   for (const k of ['pausa', 'respiro']) {
     const r = $(`#lg-${k}`);
-    r.addEventListener('input', () => { $(`#lg-${k}-v`).textContent = `${virgula(r.value)} s`; });
-    r.addEventListener('change', async () => { if (await tentar(() => api.longoAjustar({ ep, opcoes: { [k]: Number(r.value) } }))) mostrarLongo(); });
+    const rotulo = () => { $(`#lg-${k}-v`).textContent = `${virgula(r.value)} s`; };
+    rotulo(); // se o relógio redesenhou no meio do ajuste, o número acompanha o controle
+    r.addEventListener('input', rotulo);
+    r.addEventListener('change', async () => {
+      if (await tentar(() => api.longoAjustar({ ep, opcoes: { [k]: Number(r.value) } }))) return mostrarLongo();
+      r.value = r.defaultValue; // não guardou: o controle não pode dizer outra coisa
+      rotulo();
+    });
   }
-  $('#lg-texto').addEventListener('click', async (e) => {
+  ligarFalas($('#lg-texto'), d);
+}
+
+/** O texto falado: clicar, andar com as setas e escolher com Shift. */
+function ligarFalas(texto, d) {
+  const { ep } = d;
+  texto.addEventListener('click', async (e) => {
     if (!getSelection().isCollapsed) return; // arrastando para escolher palavras, não é clique
     const w = e.target.closest('[data-corte]');
-    if (w && !d.linha) { if (await tentar(() => api.longoAlternar({ ep, id: w.dataset.corte }))) mostrarLongo(); return; }
+    if (w && !d.linha) { if (await tentar(() => api.longoAlternar({ ep, id: w.dataset.corte })) !== null) mostrarLongo(); return; }
     const fora = e.target.closest('.fora-da-linha');
     if (fora) {
       // devolve o trecho seguido que saiu junto (até a palavra que ficou, dos dois lados)
@@ -2403,7 +3018,7 @@ async function mostrarLongo() {
       while (a.previousElementSibling?.classList.contains('fora-da-linha')) a = a.previousElementSibling;
       while (b.nextElementSibling?.classList.contains('fora-da-linha')) b = b.nextElementSibling;
       const take = d.takes[Number(fora.dataset.i)].id;
-      if (await tentar(() => api.longoMexer({ ep, op: 'devolver', args: { take, de: Number(a.dataset.de), ate: Number(b.dataset.ate) } }))) mostrarLongo();
+      mexerNaLinha(d, 'devolver', { take, de: Number(a.dataset.de), ate: Number(b.dataset.ate) });
       return;
     }
     const p = e.target.closest('[data-de]');
@@ -2415,23 +3030,70 @@ async function mostrarLongo() {
     if (pd) tocarEm(pd.ini + (t - pd.de));
     else erro('Esse trecho está fora da edição.');
   });
-  ligarTimeline(caixa, d);
-  if (d.transcrevendo) setTimeout(() => estado.tela === 'longo' && mostrarLongo(), 3000);
+  texto.addEventListener('keydown', (e) => {
+    const w = e.target.closest('.lg-w, .lg-pausa');
+    if (!w) return;
+    if (e.key === 'Enter' && w.tagName !== 'BUTTON') { e.preventDefault(); getSelection().removeAllRanges(); w.click(); return; }
+    if (!/^(Arrow|Home$|End$)/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    const todas = [...w.closest('p').querySelectorAll(e.shiftKey ? '.lg-w[data-de]' : '.lg-w[data-de], .lg-pausa')];
+    const nova = palavraVizinha(todas, todas.indexOf(w), e.key);
+    if (!nova) return;
+    if (e.shiftKey) {
+      // escolhe da palavra em que começou até esta, para o Delete tirar do vídeo
+      if (!escolhendoPalavras() || !estado.longoAncora?.isConnected) estado.longoAncora = w;
+      const a = estado.longoAncora;
+      const adiante = todas.indexOf(a) <= todas.indexOf(nova);
+      getSelection().setBaseAndExtent(a.firstChild, adiante ? 0 : a.firstChild.length, nova.firstChild, adiante ? nova.firstChild.length : 0);
+    } else getSelection().removeAllRanges();
+    focarPalavra(nova, true);
+  });
+}
+
+/** A palavra ao lado ou, com as setas para cima e para baixo, a mais perto na linha vizinha. */
+function palavraVizinha(todas, i, tecla) {
+  if (tecla === 'Home') return todas[0];
+  if (tecla === 'End') return todas.at(-1);
+  if (tecla === 'ArrowLeft') return todas[i - 1];
+  if (tecla === 'ArrowRight') return todas[i + 1];
+  if (i < 0) return undefined;
+  const { offsetTop: y, offsetLeft: x } = todas[i];
+  const passo = tecla === 'ArrowUp' ? -1 : 1;
+  let melhor;
+  for (let k = i + passo; todas[k]; k += passo) {
+    const salto = Math.abs(todas[k].offsetTop - y);
+    if (salto < 12) continue; // a mesma linha: a pausa é um pouco mais baixa que a palavra
+    if (melhor && Math.abs(todas[k].offsetTop - melhor.offsetTop) >= 12) break;
+    if (!melhor || Math.abs(todas[k].offsetLeft - x) < Math.abs(melhor.offsetLeft - x)) melhor = todas[k];
+  }
+  return melhor;
+}
+
+/** Uma parada de Tab por take: com milhares de palavras, uma para cada prenderia o teclado no texto. */
+function focarPalavra(w, aVista = false) {
+  if (!w) return;
+  w.closest('p')?.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+  w.setAttribute('tabindex', '0');
+  w.focus({ preventScroll: true });
+  if (aVista) w.scrollIntoView({ block: 'nearest' });
 }
 
 /** Um take: o cabeçalho e as palavras, com os cortes riscados e as pausas como marcas no texto. */
 function takeLongoHtml(t, i, d) {
   const cortes = d.cortes.filter((c) => c.take === t.id);
-  const quando = t.gravadoEm ? new Date(t.gravadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-  const cab = `<div class="lg-take-cab"><b>${i + 1}</b>${t.cena ? `<em class="lg-cena" title="${esc(t.cena.motivo || '')}">Cena ${t.cena.n} · ${esc(t.cena.titulo)}</em>` : ''}<span>${esc(t.nome)}</span><small>${esc(t.camera)} · ${mmssLongo(t.segundos)}${quando ? ` · ${esc(quando)}` : ''}</small></div>`;
-  if (t.transcrito && !t.palavras.length) return `<section class="lg-take sem-fala">${cab}<div class="mini lg-sem-fala">Sem fala (som ambiente ou imagem de apoio): entra inteiro.</div></section>`;
-  if (!t.palavras.length) return `<section class="lg-take vazio-take">${cab}<div class="mini">${t.temAudio ? 'Ainda sem as palavras: transcreva para ver a fala.' : 'Ainda sem as palavras (o áudio vem do Drive ao transcrever). Sem fala, entra inteiro.'}</div></section>`;
-  const semFala = t.semFala ? '<div class="mini lg-sem-fala">Sem fala (som ambiente ou imagem de apoio): entra inteiro. O que o whisper “ouviu” aparece apagado.</div>' : '';
+  const quando = t.gravadoEm ? new Date(t.gravadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' · ') : '';
+  const cab = `<div class="lg-take-cab c${i % CORES_TAKE}"><b>${i + 1}</b>${t.cena ? `<em title="${esc(t.cena.motivo || '')}">Cena ${t.cena.n} · ${esc(t.cena.titulo)}</em>` : ''}<span>${esc(t.nome)} · ${esc(t.camera)} · ${mmssLongo(t.segundos)}${quando ? ` · ${esc(quando)}` : ''}</span></div>`;
+  if (t.transcrito && !t.palavras.length) return `<section class="lg-take">${cab}<p class="lg-fraco">Sem fala (som ambiente ou imagem de apoio): entra inteiro.</p></section>`;
+  if (!t.palavras.length) return `<section class="lg-take">${cab}<p class="lg-fraco">${t.temAudio ? 'Ainda sem as palavras: transcreva para ver a fala.' : 'Ainda sem as palavras (o áudio vem do Drive ao transcrever). Sem fala, entra inteiro.'}</p></section>`;
+  const semFala = t.semFala ? '<p class="lg-fraco">Sem fala (som ambiente ou imagem de apoio): entra inteiro. O que o whisper “ouviu” aparece apagado.</p>' : '';
   const pausas = cortes.filter((c) => c.motivo === 'pausa');
   const outros = cortes.filter((c) => c.motivo !== 'pausa');
+  const pedacos = d.pedacos.filter((x) => x.take === t.id);
+  let parada = ' tabindex="0"'; // só a primeira do take entra no Tab; as setas levam às outras
+  const tab = (senao = '') => { const x = parada || senao; parada = ''; return x; };
   let html = '';
   let k = 0;
-  const marcaPausa = (c) => `<button class="lg-pausa${c.ligado ? ' ligado' : ''}" data-corte="${esc(c.id)}" title="${esc(c.texto)} — clique para ${c.ligado ? 'manter' : 'cortar'}">⏸ ${virgula(Math.round((c.segundos + d.opcoes.respiro) * 10) / 10)} s</button> `;
+  const marcaPausa = (c) => `<button type="button" class="lg-pausa${c.ligado ? ' ligado' : ''}"${tab(' tabindex="-1"')} data-corte="${esc(c.id)}" title="${esc(c.texto)} — clique para ${c.ligado ? 'manter' : 'cortar'}" aria-label="Pausa de ${virgula(Math.round((c.segundos + d.opcoes.respiro) * 10) / 10)} s, ${c.ligado ? 'cortada' : 'fica'}">${virgula(Math.round((c.segundos + d.opcoes.respiro) * 10) / 10)} s</button> `;
   t.palavras.forEach((p, j) => {
     while (!d.linha && k < pausas.length && pausas[k].de < p.de) html += marcaPausa(pausas[k++]);
     const meio = (p.de + Math.min(p.ate, t.palavras[j + 1]?.de ?? p.ate)) / 2;
@@ -2440,16 +3102,16 @@ function takeLongoHtml(t, i, d) {
     const c = outros.find((x) => meio >= x.de && meio < x.ate);
     if (p.ruido || t.semFala) { html += `<span class="lg-w lg-ruido" title="ruído: o whisper ouviu fala onde não há">${esc(p.texto)}</span> `; return; }
     if (d.linha) {
-      const dentro = d.pedacos.some((x) => x.take === t.id && meio >= x.de && meio < x.ate);
-      html += dentro ? `<span class="lg-w" ${trecho}>${esc(p.texto)}</span> ` : `<span class="lg-w fora-da-linha" ${trecho} title="fora da edição — clique para devolver">${esc(p.texto)}</span> `;
+      const dentro = pedacos.some((x) => meio >= x.de && meio < x.ate);
+      html += dentro ? `<span class="lg-w"${tab()} ${trecho}>${esc(p.texto)}</span> ` : `<span class="lg-w fora-da-linha"${tab()} ${trecho} title="fora da edição — clique para devolver">${esc(p.texto)}</span> `;
       return;
     }
     html += c
-      ? `<span class="lg-w ${c.ligado ? 'cortada' : 'desfeita'} m-${c.motivo}" data-corte="${esc(c.id)}" ${trecho} title="${esc(MOTIVO_LONGO[c.motivo][0])}: ${esc(c.texto)} — clique para ${c.ligado ? 'desfazer' : 'cortar'}">${esc(p.texto)}</span> `
-      : `<span class="lg-w" ${trecho}>${esc(p.texto)}</span> `;
+      ? `<span class="lg-w ${c.ligado ? 'cortada' : 'desfeita'} m-${c.motivo}"${tab()} data-corte="${esc(c.id)}" ${trecho} title="${esc(MOTIVO_LONGO[c.motivo][0])}: ${esc(c.texto)} — clique para ${c.ligado ? 'desfazer' : 'cortar'}">${esc(p.texto)}</span> `
+      : `<span class="lg-w"${tab()} ${trecho}>${esc(p.texto)}</span> `;
   });
   while (!d.linha && k < pausas.length) html += marcaPausa(pausas[k++]);
-  return `<section class="lg-take${t.semFala ? ' sem-fala' : ''}" data-take="${esc(t.id)}">${cab}${semFala}<p>${html}</p></section>`;
+  return `<section class="lg-take" data-take="${esc(t.id)}">${cab}${semFala}<p class="lg-fala">${html}</p></section>`;
 }
 
 // ── a timeline ──
@@ -2459,142 +3121,188 @@ function takeLongoHtml(t, i, d) {
  * ⌘Z desfaz. Quem guarda e decide é o núcleo (core/linha.js, longo.mexer); aqui é só desenho e arrasto.
  */
 const CORES_TAKE = 6;
-function timelineHtml(d) {
-  const total = d.pedacos.length ? d.pedacos[d.pedacos.length - 1].fim : 0;
+/** De quantos em quantos segundos a régua marca: o menor passo em que um número não encosta no outro. */
+const passoDaRegua = (z) => [1, 2, 5, 10, 15, 30, 60, 120, 300].find((p) => p * z >= 48) || 600;
+const fimDaEdicao = (d) => (d?.pedacos?.length ? d.pedacos[d.pedacos.length - 1].fim : 0);
+
+function timelineHtml(d, andando) {
+  const total = fimDaEdicao(d);
   if (!total) return '';
-  const z = estado.longoZoom || Math.max(1, Math.min(60, Math.floor(1100 / total)));
+  // sem zoom escolhido, a edição inteira cabe na janela
+  const z = estado.longoZoom || Math.max(1, Math.min(60, Math.floor((($('main').clientWidth - 130) / total) * 2) / 2));
   estado.longoZoom = z;
   const indice = new Map(d.takes.map((t, i) => [t.id, i]));
-  const faltaLeve = [...new Set(d.pedacos.map((p) => p.take))].some((id) => !d.takes.find((t) => t.id === id)?.temLeve) || d.apoios.some((a) => !a.temLeve);
-  const passo = z < 3 ? 30 : z < 8 ? 10 : z < 20 ? 5 : 1;
+  const faltaLeve = [...new Set(d.pedacos.map((p) => p.take))].some((id) => !d.takes[indice.get(id)]?.temLeve) || d.apoios.some((a) => !a.temLeve);
+  const passo = passoDaRegua(z);
   const marcas = [];
   for (let t = 0; t <= total; t += passo) marcas.push(`<span style="left:${t * z}px">${mmssLongo(t)}</span>`);
-  const blocos = d.pedacos.map((p) => {
+  // estreito demais, o texto vira um caco de letra: fica só a cor, e o resto na dica
+  const cabe = (x) => (x.fim - x.ini) * z >= 44;
+  const lugar = (x) => `left:${x.ini * z}px;width:${Math.max(2, (x.fim - x.ini) * z)}px`;
+  /* cada pista é uma lista de escolher um: uma parada de Tab, e as setas andam dentro dela */
+  const opcao = (lista, sel, x) => `role="option" aria-selected="${x.id === sel}" tabindex="${x.id === sel || (!lista.some((y) => y.id === sel) && x === lista[0]) ? 0 : -1}"`;
+  const blocos = d.pedacos.map((p, k) => {
     const i = indice.get(p.take) ?? 0;
-    return `<div class="lg-bloco c${i % CORES_TAKE}${estado.longoSel === p.id ? ' sel' : ''}" data-id="${esc(p.id)}" style="left:${p.ini * z}px;width:${Math.max(2, (p.fim - p.ini) * z)}px" title="${esc(d.takes[i]?.nome || '')} · ${virgula(Math.round((p.fim - p.ini) * 10) / 10)} s"><canvas></canvas><span>${i + 1}</span>${p.zoom ? '<b class="lg-z" title="Entra mais perto: esconde o pulo do corte (acabamento)">zoom</b>' : ''}<i class="lg-borda e" data-borda="de"></i><i class="lg-borda d" data-borda="ate"></i></div>`;
+    const larg = (p.fim - p.ini) * z;
+    const seg = virgula(Math.round((p.fim - p.ini) * 10) / 10);
+    return `<div class="lg-bloco c${i % CORES_TAKE}${estado.longoSel === p.id ? ' sel' : ''}" ${opcao(d.pedacos, estado.longoSel, p)} data-id="${esc(p.id)}" style="${lugar(p)}" title="${esc(d.takes[i]?.nome || '')} · ${seg} s${p.zoom ? ' · entra mais perto: esconde o pulo do corte' : ''}" aria-label="Pedaço ${k + 1}, take ${i + 1}, ${seg} s${p.zoom ? ', com zoom' : ''}"><span class="lg-quadro" style="background-image:url('short://miniatura/${encodeURIComponent(p.take)}')"></span><canvas></canvas>${larg >= 20 ? `<b>${i + 1}</b>` : ''}${p.zoom && larg >= 78 ? '<em>zoom</em>' : ''}<i class="lg-borda e" data-borda="de"></i><i class="lg-borda d" data-borda="ate"></i></div>`;
   }).join('');
-  // as camadas de cima (apoios e textos) empurram a trilha da fala para baixo
-  const topo = 28 + (d.textos.length ? 24 : 0);
-  const trilhaTop = topo + (d.apoios.length ? 44 : 2);
-  return `<div class="lg-timeline bloco">
-    <div class="lg-tl-topo">
-      <div class="lg-monitor" id="lg-monitor"><div class="lg-sem-video">${faltaLeve ? 'Este take ainda não tem o vídeo: toca só o áudio.' : ''}</div></div>
-      <div class="lg-tl-ferramentas">
-        <div class="lg-tempo"><b id="lg-t">${mmssLongo(estado.longoT || 0)}</b> / ${mmssLongo(total)}</div>
-        <div class="linha-btn">
-          <button class="btn" id="lg-tocar">▶ Tocar</button>
-          <button class="btn sutil" id="lg-lamina" title="Corta o pedaço no ponto da agulha (tecla B)">✂ Lâmina</button>
-          <button class="btn sutil" id="lg-apagar" title="Apaga o pedaço escolhido (Delete)"${estado.longoSel ? '' : ' disabled'}>Apagar</button>
-          <button class="btn sutil" id="lg-desfazer" title="⌘Z / Ctrl+Z"${d.podeDesfazer ? '' : ' disabled'}>↶ Desfazer</button>
-          ${d.linha ? '<button class="btn sutil" id="lg-proposta" title="Joga fora o que você fez na timeline e volta à proposta automática">Voltar à proposta</button>' : ''}
-        </div>
-        <label class="lg-acab"><input type="checkbox" id="lg-zoom-pulos"${d.zoomLigado ? ' checked' : ''}> Zoom nos pulos <small>(${d.pedacos.filter((p) => p.zoom).length})</small></label>
-        <label class="lg-zoom">Zoom <input type="range" id="lg-zoom" min="1" max="60" step="1" value="${z}"></label>
-        ${faltaLeve ? '<button class="btn sutil pequeno" id="lg-leves" title="Uma versão leve de cada take (360p), feita do Drive, para ver o vídeo aqui. Leva alguns minutos, em segundo plano">Preparar o vídeo da timeline</button>' : ''}
-      </div>
+  const bt = (id, miolo, dica, extra = '') => `<button type="button" class="btn sutil pequeno" id="${id}" title="${dica}"${extra}>${miolo}</button>`;
+  const temSel = estado.longoSel || estado.longoSelApoio || estado.longoSelTexto;
+  return `<section class="lg-bancada" aria-label="Timeline">
+    <div class="lg-ferramentas${d.linha && faltaLeve ? ' cheias' : ''}"><div>
+      <p class="lg-tempo"><b id="lg-t">${mmssLongo(estado.longoT || 0)}</b> / ${mmssLongo(total)}</p>
+      <button type="button" class="btn pequeno" id="lg-tocar">${rotuloTocar()}</button>
+      ${bt('lg-lamina', `${icone('lamina')}<span>Lâmina</span>`, 'Corta o pedaço no ponto da agulha (tecla B)')}
+      ${bt('lg-apagar', 'Apagar', 'Apaga o que está escolhido: pedaço, apoio ou texto (Delete)', temSel ? '' : ' disabled')}
+      ${bt('lg-desfazer', `${icone('desfazer')}<span>Desfazer</span>`, '⌘Z / Ctrl+Z', d.podeDesfazer ? '' : ' disabled')}
+      ${d.linha ? bt('lg-proposta', estado.longoJogarFora ? 'Jogar fora o que fiz?' : 'Voltar à proposta', 'Joga fora o que você fez na timeline e volta à proposta automática') : ''}
+      ${faltaLeve ? bt('lg-leves', 'Preparar o vídeo<span class="lg-largo">&nbsp;da timeline</span>', 'Uma versão leve de cada take (360p), feita do Drive, para ver o vídeo aqui. Leva alguns minutos, em segundo plano', andando ? ' disabled' : '') : ''}
+      <label><input type="checkbox" id="lg-zoom-pulos"${d.zoomLigado ? ' checked' : ''}>Zoom nos pulos (${d.pedacos.filter((p) => p.zoom).length})</label></div>
+      <label class="lg-zoom">Zoom <input type="range" id="lg-zoom" min="1" max="60" step="0.5" value="${z}"></label>
     </div>
-    <div class="lg-tl" id="lg-tl"><div class="lg-tl-dentro" style="width:${total * z + 40}px;height:${trilhaTop + 74}px"><div class="lg-regua" id="lg-regua">${marcas.join('')}</div>${d.textos.length ? `<div class="lg-trilha-textos">${d.textos.map((x) => `<div class="lg-texto ${x.tipo}${estado.longoSelTexto === x.id ? ' sel' : ''}" data-texto="${esc(x.id)}" style="left:${x.ini * z}px;width:${Math.max(2, (x.fim - x.ini) * z)}px" title="${x.tipo === 'nome' ? 'Lower third' : 'Destaque'}: ${esc(x.texto)}${x.motivo ? ` · ${esc(x.motivo)}` : ''}"><span>${esc(x.texto)}</span></div>`).join('')}</div>` : ''}${d.apoios.length ? `<div class="lg-trilha-apoios" style="top:${topo}px">${d.apoios.map((a) => `<div class="lg-apoio${estado.longoSelApoio === a.id ? ' sel' : ''}" data-apoio="${esc(a.id)}" style="left:${a.ini * z}px;width:${Math.max(2, (a.fim - a.ini) * z)}px" title="${esc(a.fonte.nome)} · ${esc(a.motivo || '')}"><span>${esc(a.motivo || a.fonte.nome)}</span></div>`).join('')}</div>` : ''}<div class="lg-trilha" id="lg-trilha" style="top:${trilhaTop}px">${blocos}</div><div class="lg-agulha" id="lg-agulha" style="left:${(estado.longoT || 0) * z}px"></div></div></div>
-  </div>`;
+    <div class="lg-pistas${d.textos.length ? ' com-textos' : ''}${d.apoios.length ? ' com-apoios' : ''}">
+      <div class="lg-rotulos" aria-hidden="true">${d.textos.length ? '<span>Textos</span>' : ''}${d.apoios.length ? '<span>Apoios</span>' : ''}<span>Fala</span></div>
+      <div class="lg-tl" id="lg-tl"><div class="lg-tl-dentro" style="width:${total * z + 40}px">
+        <div class="lg-regua" id="lg-regua" role="slider" tabindex="0" aria-label="Agulha" aria-valuemin="0" aria-valuemax="${Math.round(total)}" aria-valuenow="${Math.round(estado.longoT || 0)}" aria-valuetext="${mmssLongo(estado.longoT || 0)}">${marcas.join('')}</div>
+        ${d.textos.length ? `<div class="lg-trilha-textos" role="listbox" aria-orientation="horizontal" aria-label="Textos na tela">${d.textos.map((x) => `<div class="lg-letreiro ${x.tipo}${estado.longoSelTexto === x.id ? ' sel' : ''}" ${opcao(d.textos, estado.longoSelTexto, x)} data-texto="${esc(x.id)}" style="${lugar(x)}" title="${x.tipo === 'nome' ? 'Lower third' : 'Destaque'}: ${esc(x.texto)}${x.motivo ? ` · ${esc(x.motivo)}` : ''}" aria-label="${x.tipo === 'nome' ? 'Lower third' : 'Destaque'}: ${esc(x.texto)}">${cabe(x) ? esc(x.texto) : ''}</div>`).join('')}</div>` : ''}
+        ${d.apoios.length ? `<div class="lg-trilha-apoios" role="listbox" aria-orientation="horizontal" aria-label="Imagens de apoio">${d.apoios.map((a) => `<div class="lg-apoio${estado.longoSelApoio === a.id ? ' sel' : ''}" ${opcao(d.apoios, estado.longoSelApoio, a)} data-apoio="${esc(a.id)}" style="${lugar(a)};background-image:url('short://miniatura/${encodeURIComponent(a.fonte.id)}')" title="${esc(a.fonte.nome)} · ${esc(a.motivo || '')}" aria-label="${esc(a.motivo || a.fonte.nome)}">${cabe(a) ? `<span>${esc(a.motivo || a.fonte.nome)}</span>` : ''}</div>`).join('')}</div>` : ''}
+        <div class="lg-trilha" id="lg-trilha" role="listbox" aria-orientation="horizontal" aria-label="Pedaços da edição">${blocos}</div>
+        <div class="lg-agulha" id="lg-agulha" style="left:${(estado.longoT || 0) * z}px"></div></div></div>
+    </div>
+  </section>`;
+}
+
+/**
+ * Toda mexida na timeline passa por aqui: leva a lista que a tela mostrava (o núcleo recusa se ela já é
+ * outra) e redesenha dando certo ou não, porque a recusa quer dizer que a tela está velha. Uma por vez:
+ * com a tecla segurada, a seguinte sairia com a lista de antes.
+ */
+async function mexerNaLinha(d, op, args) {
+  if (estado.longoMexendo) return null;
+  estado.longoMexendo = true;
+  try {
+    const r = await tentar(() => api.longoMexer({ ep: d.ep, op, args, vista: d.vista }));
+    if (estado.tela === 'longo') await mostrarLongo();
+    return r;
+  } finally {
+    estado.longoMexendo = false;
+  }
 }
 
 function ligarTimeline(caixa, d) {
   const ep = d.ep;
+  const monitor = $('#lg-monitor');
+  monitor.append(audioLongo, videoApoio, textoNoMonitor);
   const tl = $('#lg-tl');
   if (!tl) return;
   const z = estado.longoZoom;
   if (estado.longoScroll !== undefined) tl.scrollLeft = estado.longoScroll;
   tl.addEventListener('scroll', () => { estado.longoScroll = tl.scrollLeft; });
-  $('#lg-monitor').appendChild(audioLongo);
-  audioLongo.classList.toggle('so-audio', !d.takes.some((t) => t.temLeve));
-  const mexer = async (op, args) => { if (await tentar(() => api.longoMexer({ ep, op, args }))) mostrarLongo(); };
-  $('#lg-tocar').addEventListener('click', () => (estado.longoTocando && !audioLongo.paused ? audioLongo.pause() : tocarEm(estado.longoT || 0)));
+  const mexer = (op, args) => mexerNaLinha(d, op, args);
+  // o mouse não deixa o foco no botão: com ele na Lâmina, o Espaço cortava de novo em vez de tocar
+  $('.lg-ferramentas', caixa).addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  $('#lg-tocar').addEventListener('click', tocarOuPausar);
   $('#lg-lamina').addEventListener('click', () => lamina(d));
   $('#lg-zoom-pulos').addEventListener('change', (e) => tentar(() => api.longoZoom({ ep, ligado: e.target.checked })).then(() => mostrarLongo()));
-  $('#lg-apagar').addEventListener('click', () => estado.longoSel && mexer('apagar', { id: estado.longoSel }));
-  $('#lg-desfazer').addEventListener('click', async () => { if (await tentar(() => api.longoDesfazer({ ep }))) mostrarLongo(); });
+  $('#lg-apagar').addEventListener('click', () => apagarEscolhido(d));
+  $('#lg-desfazer').addEventListener('click', () => desfazerNoLongo(d));
   $('#lg-proposta')?.addEventListener('click', async (e) => {
-    if (!e.target.dataset.certo) { e.target.dataset.certo = '1'; e.target.textContent = 'Jogar fora o que fiz?'; return; }
+    if (!estado.longoJogarFora) { estado.longoJogarFora = true; e.currentTarget.textContent = 'Jogar fora o que fiz?'; return; }
     if (await tentar(() => api.longoProposta({ ep }))) mostrarLongo();
   });
   $('#lg-zoom').addEventListener('change', (e) => { estado.longoZoom = Number(e.target.value); mostrarLongo(); });
   $('#lg-leves')?.addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    const p = api.longoLeves({ ep });
-    setTimeout(mostrarLongo, 400);
-    if (await tentar(() => p)) erro('O vídeo da timeline está pronto.');
-    if (estado.tela === 'longo') mostrarLongo();
+    e.currentTarget.disabled = true;
+    if (await trabalharNoLongo(api.longoLeves({ ep })) !== null) erro('O vídeo da timeline está pronto.');
   });
-  // clicar na régua ou num ponto vazio leva a agulha até ali
+  // clicar na régua leva a agulha até ali
   $('#lg-regua').addEventListener('mousedown', (e) => buscarNa(e, tl, z));
   // a onda de cada bloco (os picos vêm do núcleo uma vez por episódio)
   desenharOndas(d);
-  // os apoios: clique escolhe (e leva a agulha); Delete tira; ⌘Z devolve
-  $('#lg-monitor').appendChild(videoApoio);
-  $('#lg-monitor').appendChild(textoNoMonitor);
-  for (const b of caixa.querySelectorAll('.lg-apoio')) b.addEventListener('mousedown', (e) => {
+
+  // escolher numa pista solta o que estava escolhido nas outras, e as palavras: senão o Delete tirava as palavras
+  const itens = [['longoSel', 'id', d.pedacos], ['longoSelApoio', 'apoio', d.apoios], ['longoSelTexto', 'texto', d.textos]];
+  const escolher = (el, t) => {
+    getSelection().removeAllRanges();
+    for (const [k, attr, lista] of itens) {
+      const id = el.dataset[attr];
+      estado[k] = id ?? null;
+      if (id !== undefined) t ??= lista.find((x) => x.id === id)?.ini;
+    }
+    $$('.sel', tl).forEach((x) => { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); });
+    $$('[tabindex="0"]', el.parentElement).forEach((x) => x.setAttribute('tabindex', '-1'));
+    el.classList.add('sel');
+    el.setAttribute('aria-selected', 'true');
+    el.setAttribute('tabindex', '0');
+    el.focus({ preventScroll: true });
+    $('#lg-apagar').disabled = false;
+    if (t !== undefined) tocarEm(t, false);
+  };
+  for (const b of $$('.lg-apoio, .lg-letreiro', tl)) b.addEventListener('mousedown', (e) => { if (e.button === 0) { e.preventDefault(); escolher(b); } });
+
+  tl.addEventListener('keydown', (e) => {
+    const passo = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (e.target.id === 'lg-regua') {
+      const fim = fimDaEdicao(d) - 0.05;
+      const t = e.key === 'Home' ? 0 : e.key === 'End' ? fim : passo ? (estado.longoT || 0) + passo * (e.shiftKey ? 0.1 : 1) : null;
+      if (t === null) return;
+      e.preventDefault();
+      tocarEm(Math.max(0, Math.min(fim, t)), !audioLongo.paused);
+      agulhaAVista();
+      return;
+    }
+    const el = e.target.closest('[role="option"]');
+    if (!el || e.metaKey || e.ctrlKey) return;
+    if (e.key === 'Enter') { e.preventDefault(); return escolher(el); }
+    if (!passo && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    estado.longoSelApoio = b.dataset.apoio;
-    estado.longoSel = null;
-    estado.longoSelTexto = null;
-    caixa.querySelectorAll('.lg-texto.sel, .lg-apoio.sel, .lg-bloco.sel').forEach((x) => x.classList.remove('sel'));
-    b.classList.add('sel');
-    const a = d.apoios.find((x) => x.id === b.dataset.apoio);
-    if (a) tocarEm(a.ini, false);
-  });
-  // os textos: clique escolhe e leva a agulha; Delete tira
-  for (const b of caixa.querySelectorAll('.lg-texto')) b.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    Object.assign(estado, { longoSelTexto: b.dataset.texto, longoSelApoio: null, longoSel: null });
-    caixa.querySelectorAll('.lg-texto.sel, .lg-apoio.sel, .lg-bloco.sel').forEach((x) => x.classList.remove('sel'));
-    b.classList.add('sel');
-    const x = d.textos.find((y) => y.id === b.dataset.texto);
-    if (x) tocarEm(x.ini, false);
+    const irmaos = [...el.parentElement.children];
+    const i = irmaos.indexOf(el);
+    const p = passo && el.dataset.id && d.pedacos.find((x) => x.id === el.dataset.id);
+    if (p && e.shiftKey) { const borda = e.altKey ? 'de' : 'ate'; return mexer('aparar', { id: p.id, [borda]: p[borda] + passo * 0.1 }); }
+    if (p && e.altKey) { if (irmaos[i + passo]) mexer('mover', { id: p.id, para: i + passo }); return; }
+    const novo = e.key === 'Home' ? irmaos[0] : e.key === 'End' ? irmaos.at(-1) : irmaos[i + passo];
+    if (novo) { escolher(novo); agulhaAVista(); }
   });
 
   // os blocos: clique escolhe e leva a agulha; arrastar move; arrastar a borda apara
-  for (const b of caixa.querySelectorAll('.lg-bloco')) {
-    b.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      const p = d.pedacos.find((x) => x.id === b.dataset.id);
-      const borda = e.target.dataset.borda;
-      const x0 = e.clientX;
-      const esq = p.ini * z;
-      const larg = (p.fim - p.ini) * z;
-      let dx = 0;
-      const mover = (ev) => {
-        dx = ev.clientX - x0;
-        if (borda === 'de') { b.style.left = `${esq + Math.min(dx, larg - 4)}px`; b.style.width = `${Math.max(4, larg - dx)}px`; }
-        else if (borda === 'ate') b.style.width = `${Math.max(4, larg + dx)}px`;
-        else if (Math.abs(dx) > 3) { b.classList.add('arrastando'); b.style.transform = `translateX(${dx}px)`; }
-      };
-      const soltar = () => {
-        document.removeEventListener('mousemove', mover);
-        document.removeEventListener('mouseup', soltar);
-        if (borda === 'de' && Math.abs(dx) > 1) return mexer('aparar', { id: p.id, de: p.de + dx / z });
-        if (borda === 'ate' && Math.abs(dx) > 1) return mexer('aparar', { id: p.id, ate: p.ate + dx / z });
-        if (!borda && Math.abs(dx) > 3) {
-          // o novo lugar: quantos blocos têm o meio antes do meio do bloco solto
-          const meio = (p.ini + p.fim) / 2 + dx / z;
-          const para = d.pedacos.filter((x) => x.id !== p.id && (x.ini + x.fim) / 2 < meio).length;
-          return mexer('mover', { id: p.id, para });
-        }
-        // clique: escolhe o bloco e leva a agulha até o ponto
-        estado.longoSel = p.id;
-        caixa.querySelectorAll('.lg-bloco.sel').forEach((x) => x.classList.remove('sel'));
-        b.classList.add('sel');
-        $('#lg-apagar').disabled = false;
-        const r = tl.querySelector('.lg-tl-dentro').getBoundingClientRect();
-        tocarEm((e.clientX - r.left) / z, false);
-      };
-      document.addEventListener('mousemove', mover);
-      document.addEventListener('mouseup', soltar);
-    });
-  }
+  $('#lg-trilha').addEventListener('mousedown', (e) => {
+    const b = e.target.closest('.lg-bloco');
+    if (!b || e.button !== 0) return;
+    e.preventDefault();
+    const p = d.pedacos.find((x) => x.id === b.dataset.id);
+    const borda = e.target.dataset.borda;
+    const x0 = e.clientX;
+    const esq = p.ini * z;
+    const larg = (p.fim - p.ini) * z;
+    let dx = 0;
+    const mover = (ev) => {
+      dx = ev.clientX - x0;
+      if (borda === 'de') { b.style.left = `${esq + Math.min(dx, larg - 4)}px`; b.style.width = `${Math.max(4, larg - dx)}px`; }
+      else if (borda === 'ate') b.style.width = `${Math.max(4, larg + dx)}px`;
+      else if (Math.abs(dx) > 3) { b.classList.add('arrastando'); b.style.transform = `translateX(${dx}px)`; }
+    };
+    const noLugar = () => { b.classList.remove('arrastando'); b.style.transform = ''; b.style.left = `${esq}px`; b.style.width = `${Math.max(2, larg)}px`; };
+    const soltar = async (op, args) => { if (!(await mexer(op, args))) noLugar(); };
+    document.addEventListener('mousemove', mover);
+    document.addEventListener('mouseup', (ev) => {
+      document.removeEventListener('mousemove', mover);
+      if (borda && Math.abs(dx) > 1) return soltar('aparar', { id: p.id, [borda]: p[borda] + dx / z });
+      if (!borda && Math.abs(dx) > 3) {
+        // o novo lugar: quantos blocos têm o meio antes do meio do bloco solto
+        const meio = (p.ini + p.fim) / 2 + dx / z;
+        return soltar('mover', { id: p.id, para: d.pedacos.filter((x) => x.id !== p.id && (x.ini + x.fim) / 2 < meio).length });
+      }
+      // clique: escolhe o bloco e leva a agulha até o ponto
+      noLugar();
+      escolher(b, (ev.clientX - $('.lg-tl-dentro', tl).getBoundingClientRect().left) / z);
+    }, { once: true });
+  });
 }
 
 function buscarNa(e, tl, z) {
-  const r = tl.querySelector('.lg-tl-dentro').getBoundingClientRect();
+  const r = $('.lg-tl-dentro', tl).getBoundingClientRect();
   tocarEm(Math.max(0, (e.clientX - r.left) / z), !audioLongo.paused);
 }
 
@@ -2603,59 +3311,149 @@ function lamina(d) {
   const t = estado.longoT || 0;
   const p = d.pedacos.find((x) => t > x.ini && t < x.fim);
   if (!p) return erro('Leve a agulha para dentro de um pedaço para cortar.');
-  tentar(() => api.longoMexer({ ep: d.ep, op: 'cortar', args: { id: p.id, t: p.de + (t - p.ini) } })).then((r) => r && mostrarLongo());
+  mexerNaLinha(d, 'cortar', { id: p.id, t: p.de + (t - p.ini) });
+}
+
+/** Apaga o que está escolhido: um texto na tela, um apoio ou um pedaço. É o Delete e o botão. */
+async function apagarEscolhido(d) {
+  const { ep } = d;
+  if (!estado.longoSelTexto && !estado.longoSelApoio && estado.longoSel) {
+    const id = estado.longoSel;
+    if (await mexerNaLinha(d, 'apagar', { id }) && estado.longoSel === id) estado.longoSel = null;
+    return;
+  }
+  const [chave, fazer] = estado.longoSelTexto ? ['longoSelTexto', () => api.longoTirarTexto({ ep, id: estado.longoSelTexto })]
+    : estado.longoSelApoio ? ['longoSelApoio', () => api.longoTirarApoio({ ep, id: estado.longoSelApoio })] : [];
+  if (!fazer || !(await tentar(fazer))) return;
+  estado[chave] = null;
+  mostrarLongo();
+}
+const desfazerNoLongo = (d) => tentar(() => api.longoDesfazer({ ep: d.ep })).then((r) => r && mostrarLongo());
+
+/**
+ * As ondas do episódio, guardadas por episódio. Busca de novo quando falta a de um take que já tem o
+ * áudio (o recém-transcrito ficava sem onda até fechar o app), mas só uma vez para o mesmo conjunto de
+ * áudios: o take que o ffmpeg não lê não pode refazer a conta a cada clique.
+ */
+async function picosDoEpisodio(d) {
+  estado.longoPicos ||= {};
+  const guardado = estado.longoPicos[d.ep];
+  const comAudio = d.takes.filter((t) => t.temAudio).map((t) => t.id);
+  const chave = comAudio.join();
+  if (guardado && (guardado.chave === chave || comAudio.every((id) => guardado.picos[id]))) return guardado.picos;
+  const picos = await api.longoPicos({ ep: d.ep }).catch(() => null);
+  if (!picos) return guardado?.picos || {}; // falhou: o que já tinha vale, e o próximo desenho tenta
+  estado.longoPicos[d.ep] = { chave, picos };
+  return picos;
 }
 
 async function desenharOndas(d) {
-  estado.longoPicos ||= {};
-  const chave = d.ep;
-  if (!estado.longoPicos[chave]) estado.longoPicos[chave] = await api.longoPicos({ ep: d.ep }).catch(() => ({}));
-  const picos = estado.longoPicos[chave];
-  if (estado.tela !== 'longo' || estado.longoEp !== chave) return;
-  for (const b of document.querySelectorAll('.lg-bloco')) {
-    const p = d.pedacos.find((x) => x.id === b.dataset.id);
+  const picos = await picosDoEpisodio(d);
+  if (estado.tela !== 'longo' || estado.longoDados !== d) return;
+  const pedacos = new Map(d.pedacos.map((p) => [p.id, p]));
+  // mede todos antes de desenhar: medir e mudar um por um faz a janela recalcular a cada bloco
+  const telas = $$('.lg-bloco').map((b) => { const cv = b.querySelector('canvas'); return [b.dataset.id, cv, cv.clientWidth, cv.clientHeight]; });
+  for (const [id, cv, larg, h] of telas) {
+    const p = pedacos.get(id);
     const pk = picos[p?.take];
-    const cv = b.querySelector('canvas');
-    if (!pk || !cv) continue;
-    const w = cv.width = Math.max(1, Math.round(b.clientWidth));
-    const h = cv.height = Math.round(b.clientHeight);
+    if (!pk || !larg) continue;
+    // o navegador não desenha tela maior que isto: um take longo com o zoom no máximo passava
+    const w = cv.width = Math.min(16000, larg);
+    cv.height = h;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.fillStyle = '#121214';
     // a altura pela maior do take: a fala costuma chegar a ~1/3 do máximo, e a onda sairia achatada
-    pk.topo ||= Math.max(1, ...pk.picos);
+    pk.topo ||= pk.picos.reduce((m, x) => Math.max(m, x), 1);
     const ini = p.de * pk.porSegundo;
     const por = ((p.ate - p.de) * pk.porSegundo) / w;
-    for (let x = 0; x < w; x++) {
-      let m = 0;
-      for (let k = Math.floor(ini + x * por); k < Math.floor(ini + (x + 1) * por) + 1; k++) m = Math.max(m, pk.picos[k] || 0);
-      const a = Math.max(1, (m / pk.topo) * (h - 6));
-      ctx.fillRect(x, (h - a) / 2, 1, a);
+    for (let x = 1; x < w; x += 3) {
+      // a média do trecho, e não o maior: com a edição inteira à vista cada risco vale um segundo, e pelo
+      // maior a onda saía um bloco cheio, sem mostrar onde há fala e onde há respiro
+      const de = Math.floor(ini + x * por);
+      const ate = Math.floor(ini + (x + 3) * por) + 1;
+      let soma = 0;
+      for (let k = de; k < ate; k++) soma += pk.picos[k] || 0;
+      const a = Math.max(2, Math.min(1, (soma / (ate - de) / pk.topo) * 1.8) * (h - 4));
+      ctx.fillRect(x, (h - a) / 2, 1.5, a);
     }
   }
 }
 
+/** O que o monitor diz quando não há imagem para mostrar. */
+function avisarNoMonitor(texto) {
+  const aviso = $('.lg-sem-video');
+  if (!aviso) return;
+  aviso.hidden = !texto;
+  aviso.textContent = texto || '';
+}
+
+/**
+ * O navegador guarda que um endereço falhou e nem pergunta de novo, mesmo com o arquivo já no lugar. Cada
+ * falha dá um número novo ao endereço (quem serve o short:// só olha o caminho).
+ */
+const falhasDaFonte = {};
+const errouAFonte = (video) => { const { src } = video.dataset; falhasDaFonte[src] = (falhasDaFonte[src] || 0) + 1; };
+const comTentativa = (src) => (falhasDaFonte[src] ? `${src}?t=${falhasDaFonte[src]}` : src);
+const fonteDoTake = (take) => `short://${take?.temLeve ? 'leve' : 'audio'}/${encodeURIComponent(take?.id)}`;
 /** Toca a edição a partir do segundo `t` do vídeo final (o pedaço certo, no ponto certo do take). */
 function tocarEm(t, tocar = true) {
   const d = estado.longoDados;
   if (!d?.pedacos?.length) return;
-  const p = d.pedacos.find((x) => t >= x.ini && t < x.fim) || (t >= d.pedacos[d.pedacos.length - 1].fim ? null : d.pedacos[0]);
+  const p = d.pedacos.find((x) => t >= x.ini && t < x.fim) || (t >= fimDaEdicao(d) ? null : d.pedacos[0]);
   if (!p) { audioLongo.pause(); return; }
   const take = d.takes.find((x) => x.id === p.take);
-  const src = take?.temLeve ? `short://leve/${encodeURIComponent(p.take)}` : `short://audio/${encodeURIComponent(p.take)}`;
+  const src = fonteDoTake(take);
   estado.longoTocando = { pid: p.id, id: p.take };
   estado.longoT = t;
-  // o aviso "sem o vídeo" só quando o take que toca não tem o vídeo leve
-  const aviso = document.querySelector('.lg-sem-video');
-  if (aviso) aviso.hidden = !!take?.temLeve;
   audioLongo.classList.toggle('so-audio', !take?.temLeve);
   const no = p.de + (t - p.ini);
-  const comecar = () => { audioLongo.currentTime = no; if (tocar) audioLongo.play().catch(() => {}); };
-  if (audioLongo.dataset.src !== src) {
+  // o pedido mais novo vale: um clique antes de o vídeo anterior carregar levava ao ponto errado
+  const pedido = (estado.longoPedido = (estado.longoPedido || 0) + 1);
+  const comecar = () => { if (pedido !== estado.longoPedido) return; audioLongo.currentTime = no; if (tocar) audioLongo.play().catch(() => {}); };
+  // com erro, a fonte precisa carregar de novo: o áudio chega ao transcrever, e o Tocar seguia mudo
+  if (audioLongo.dataset.src !== src || audioLongo.error) {
     audioLongo.dataset.src = src;
-    audioLongo.src = src;
-    audioLongo.addEventListener('loadedmetadata', comecar, { once: true });
-  } else comecar();
+    audioLongo.src = comTentativa(src);
+  }
+  if (audioLongo.readyState >= 1) comecar();
+  else audioLongo.addEventListener('loadedmetadata', comecar, { once: true });
+  avisarNoMonitor(avisoDoTake(take));
   moverAgulha(t);
+}
+const avisoDoTake = (take) => (audioLongo.error ? 'Este take ainda não está neste computador: o áudio vem do Drive ao transcrever.' : take?.temLeve ? '' : 'Este take ainda não tem o vídeo: toca só o áudio.');
+audioLongo.addEventListener('error', () => { errouAFonte(audioLongo); if (estado.tela === 'longo') avisarNoMonitor(avisoDoTake()); });
+
+function tocarOuPausar() {
+  if (estado.longoTocando && !audioLongo.paused) return audioLongo.pause();
+  const t = estado.longoT || 0;
+  // no fim da edição, tocar é tocar de novo
+  tocarEm(t >= fimDaEdicao(estado.longoDados) - 0.1 ? 0 : t);
+}
+const rotuloTocar = () => (audioLongo.paused ? `${icone('tocar')}Tocar` : `${icone('pausar')}Pausar`);
+for (const ev of ['play', 'pause']) audioLongo.addEventListener(ev, () => { const b = $('#lg-tocar'); if (b) b.innerHTML = rotuloTocar(); });
+
+/**
+ * A edição mudou, e o vídeo pode estar tocando: acha de novo o pedaço de agora. Os ids da proposta são
+ * a posição (s0, s1…): desfazer um corte antes da agulha fazia o tocador seguir o pedaço errado.
+ */
+function acompanharEdicao(d) {
+  const fim = fimDaEdicao(d);
+  if (!fim) { pararLongo(); return avisarNoMonitor('A edição está vazia: todos os trechos saíram.'); }
+  estado.longoT = Math.max(0, Math.min(estado.longoT || 0, fim - 0.05));
+  const tc = estado.longoTocando;
+  if (!tc) return tocarEm(estado.longoT, false);
+  const take = d.takes.find((x) => x.id === tc.id);
+  // o que faltava chegou (o áudio, ao transcrever; o vídeo leve, ao preparar): carrega sem esperar o Tocar
+  if (audioLongo.error || (audioLongo.paused && audioLongo.readyState >= 1 && audioLongo.dataset.src !== fonteDoTake(take))) return tocarEm(estado.longoT, false);
+  avisarNoMonitor(avisoDoTake(take));
+  if (audioLongo.readyState < 1) return moverAgulha(estado.longoT); // ainda carregando: o pedido de tocar segue valendo
+  const agora = audioLongo.currentTime;
+  const aqui = (x) => x.take === tc.id && agora >= x.de && agora < x.ate;
+  const p = d.pedacos.find((x) => x.id === tc.pid && aqui(x)) || d.pedacos.find(aqui);
+  if (!p) return tocarEm(estado.longoT, !audioLongo.paused);
+  tc.pid = p.id;
+  estado.longoT = p.ini + (agora - p.de);
+  moverAgulha(estado.longoT);
 }
 
 // o apoio toca por cima do monitor, mudo, no segundo certo da fonte
@@ -2663,13 +3461,21 @@ const videoApoio = document.createElement('video');
 videoApoio.className = 'lg-video-apoio';
 videoApoio.muted = true;
 videoApoio.playsInline = true;
+// quantas vezes seguidas falhou NESTA passagem pelo apoio: voltar ao trecho tenta de novo
+let falhasDoApoio = 0;
+videoApoio.addEventListener('error', () => { errouAFonte(videoApoio); falhasDoApoio++; });
+videoApoio.hidden = true;
+// o tempo do vídeo volta alguns décimos de milésimo antes do pedido: sem a folga, o que acabou de ser escolhido não aparecia
+const FOLGA = 0.02;
 function mostrarApoio(t) {
-  const a = estado.longoDados?.apoios?.find((x) => t >= x.ini && t < x.fim && x.temLeve);
-  if (!a) { if (!videoApoio.hidden) { videoApoio.pause(); videoApoio.hidden = true; } return; }
+  const a = estado.longoDados?.apoios?.find((x) => t >= x.ini - FOLGA && t < x.fim && x.temLeve);
+  if (!a) { if (!videoApoio.hidden) { videoApoio.pause(); videoApoio.hidden = true; } falhasDoApoio = 0; return; }
   const src = `short://leve/${encodeURIComponent(a.fonte.id)}`;
   const no = a.de + (t - a.ini);
   videoApoio.hidden = false;
-  if (videoApoio.dataset.src !== src) { videoApoio.dataset.src = src; videoApoio.src = src; videoApoio.addEventListener('loadedmetadata', () => { videoApoio.currentTime = no; }, { once: true }); }
+  // isto roda a cada instante do vídeo: um arquivo quebrado não pode recarregar sem parar
+  if (videoApoio.dataset.src !== src) falhasDoApoio = 0;
+  if (videoApoio.dataset.src !== src || (videoApoio.error && falhasDoApoio < 3)) { videoApoio.dataset.src = src; videoApoio.src = comTentativa(src); videoApoio.addEventListener('loadedmetadata', () => { videoApoio.currentTime = no; }, { once: true }); }
   else if (Math.abs(videoApoio.currentTime - no) > 0.3) videoApoio.currentTime = no;
   if (!audioLongo.paused && videoApoio.paused) videoApoio.play().catch(() => {});
   if (audioLongo.paused && !videoApoio.paused) videoApoio.pause();
@@ -2678,12 +3484,12 @@ function mostrarApoio(t) {
 // o acabamento na prévia: o pedaço com zoom entra mais perto, e o texto aparece por cima
 // (só como marcação: o estilo é aplicado no editor de vídeo)
 const textoNoMonitor = document.createElement('div');
-textoNoMonitor.className = 'lg-texto-monitor';
+textoNoMonitor.hidden = true;
 function mostrarAcabamento(t) {
   const d = estado.longoDados;
   const p = d?.pedacos?.find((x) => t >= x.ini && t < x.fim);
   audioLongo.style.transform = p?.zoom ? `scale(${ZOOM_PREVIA})` : '';
-  const x = d?.textos?.find((y) => t >= y.ini && t < y.fim);
+  const x = d?.textos?.find((y) => t >= y.ini - FOLGA && t < y.fim);
   textoNoMonitor.hidden = !x;
   if (x) { textoNoMonitor.textContent = x.texto; textoNoMonitor.className = `lg-texto-monitor ${x.tipo}`; }
 }
@@ -2693,9 +3499,19 @@ function moverAgulha(t) {
   mostrarApoio(t);
   mostrarAcabamento(t);
   const a = $('#lg-agulha');
-  if (a) a.style.left = `${t * (estado.longoZoom || 1)}px`;
-  const tt = $('#lg-t');
-  if (tt) tt.textContent = mmssLongo(t);
+  if (!a) return;
+  a.style.left = `${t * (estado.longoZoom || 1)}px`;
+  $('#lg-t').textContent = mmssLongo(t);
+  const r = $('#lg-regua');
+  r.setAttribute('aria-valuenow', Math.round(t));
+  r.setAttribute('aria-valuetext', mmssLongo(t));
+}
+/** A timeline anda sozinha quando a agulha sai da parte que está à vista. */
+function agulhaAVista() {
+  const tl = $('#lg-tl');
+  if (!tl) return;
+  const x = (estado.longoT || 0) * estado.longoZoom;
+  if (x < tl.scrollLeft + 40 || x > tl.scrollLeft + tl.clientWidth - 40) tl.scrollLeft = x - tl.clientWidth / 3;
 }
 
 audioLongo.addEventListener('timeupdate', () => {
@@ -2710,75 +3526,79 @@ audioLongo.addEventListener('timeupdate', () => {
   const t = p.ini + Math.max(0, ct - p.de);
   estado.longoT = t;
   moverAgulha(t);
-  const tl = $('#lg-tl');
-  if (tl && !audioLongo.paused) {
-    const x = t * estado.longoZoom;
-    if (x < tl.scrollLeft + 40 || x > tl.scrollLeft + tl.clientWidth - 40) tl.scrollLeft = x - tl.clientWidth / 3;
-  }
+  if (!audioLongo.paused) agulhaAVista();
   // a palavra da vez acende no texto
-  const caixa = document.querySelector(`.lg-take[data-take="${CSS.escape(tc.id)}"]`);
+  $('#lg-texto .lg-w.agora')?.classList.remove('agora');
+  const caixa = $(`.lg-take[data-take="${CSS.escape(tc.id)}"]`);
   if (!caixa) return;
-  caixa.closest('.lg-texto').querySelector('.lg-w.agora')?.classList.remove('agora');
   let atual = null;
   for (const w of caixa.querySelectorAll('.lg-w[data-de]')) { if (Number(w.dataset.de) <= ct) atual = w; else break; }
-  if (atual) {
-    atual.classList.add('agora');
-    const r = atual.getBoundingClientRect();
-    if (!audioLongo.paused && (r.top < 120 || r.bottom > innerHeight - 120)) atual.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }
+  if (!atual) return;
+  atual.classList.add('agora');
+  // a página segue a palavra só quando a pessoa já desceu para o texto: com o vídeo à vista, tocar o empurrava para fora
+  const topo = $('main').getBoundingClientRect().top;
+  if (audioLongo.paused || $('#lg-monitor').getBoundingClientRect().bottom > topo + 40) return;
+  const r = atual.getBoundingClientRect();
+  if (r.top < topo + 30 || r.bottom > innerHeight - 90) atual.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });
 audioLongo.addEventListener('ended', () => { const tc = estado.longoTocando; const p = estado.longoDados?.pedacos.find((x) => x.id === tc?.pid); if (p && estado.tela === 'longo') tocarEm(p.fim + 0.001); });
 
 /*
- * Editar pelo texto: as palavras escolhidas com o mouse saem do vídeo no Delete. A escolha pode
- * pegar mais de um take: cada trecho seguido de um take vira uma mexida (o ⌘Z desfaz uma por vez).
+ * Editar pelo texto: as palavras escolhidas saem do vídeo no Delete. A escolha pode pegar mais
+ * de um take: cada trecho seguido de um take vira uma mexida (o ⌘Z desfaz uma por vez).
  */
 function palavrasEscolhidas() {
-  const sel = getSelection();
-  if (sel.isCollapsed || !sel.rangeCount) return [];
-  const caixa = $('#lg-texto');
-  if (!caixa || !caixa.contains(sel.anchorNode)) return [];
-  const r = sel.getRangeAt(0);
-  return [...caixa.querySelectorAll('.lg-w[data-de]:not(.fora-da-linha)')].filter((w) => r.intersectsNode(w));
+  const na = document.activeElement;
+  // andando pelo teclado, a palavra em foco é a escolhida
+  if (getSelection().isCollapsed) return na?.matches('#lg-texto .lg-w[data-de]:not(.fora-da-linha):focus-visible') ? [na] : [];
+  if (!escolhendoPalavras()) return [];
+  const r = getSelection().getRangeAt(0);
+  // encostar na ponta não é escolher: soltar o mouse no começo da palavra seguinte levava ela junto
+  const soEncosta = (w) => (w.contains(r.endContainer) && r.endOffset === 0) || (w.contains(r.startContainer) && r.startOffset === r.startContainer.length);
+  return [...$$('#lg-texto .lg-w[data-de]:not(.fora-da-linha)')].filter((w) => r.intersectsNode(w) && !soEncosta(w));
 }
-async function tirarPalavras(d) {
-  const ws = palavrasEscolhidas();
+/** Os trechos seguidos de cada take, na ordem do texto. */
+function trechosDasPalavras(palavras, takes) {
   const grupos = [];
-  for (const w of ws) {
-    const take = d.takes[Number(w.dataset.i)].id;
+  for (const w of palavras) {
+    const take = takes[Number(w.dataset.i)].id;
     const g = grupos[grupos.length - 1];
     if (g && g.take === take && Math.abs(g.ate - Number(w.dataset.de)) < 0.06) g.ate = Number(w.dataset.ate);
     else grupos.push({ take, de: Number(w.dataset.de), ate: Number(w.dataset.ate) });
   }
+  return grupos;
+}
+async function tirarPalavras(d, palavras) {
+  const grupos = trechosDasPalavras(palavras, d.takes);
   getSelection().removeAllRanges();
+  // vai por take e segundo, e não pela posição: acerta mesmo com a lista mudada, e não precisa da `vista`
   for (const g of grupos) if (!(await tentar(() => api.longoMexer({ ep: d.ep, op: 'tirar', args: g })))) break;
   mostrarLongo();
 }
 
 // as teclas da timeline: espaço toca/pausa, B corta, Delete apaga, ⌘Z/Ctrl+Z desfaz
 document.addEventListener('keydown', (e) => {
-  if (estado.tela !== 'longo' || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (estado.tela !== 'longo' || $('dialog[open]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   const d = estado.longoDados;
+  if (!d) return;
+  const comando = e.metaKey || e.ctrlKey;
   if (e.key === ' ' && e.target.tagName !== 'BUTTON') {
     e.preventDefault();
-    if (estado.longoTocando && !audioLongo.paused) audioLongo.pause();
-    else tocarEm(estado.longoT || 0);
-  } else if ((e.key === 'b' || e.key === 'B') && !e.metaKey && !e.ctrlKey && d) { e.preventDefault(); lamina(d); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && d && palavrasEscolhidas().length) {
+    tocarOuPausar();
+  } else if (e.key.toLowerCase() === 'b' && !comando && !e.altKey) {
     e.preventDefault();
-    tirarPalavras(d);
-  } else if ((e.key === 'Delete' || e.key === 'Backspace') && estado.longoSelTexto && d) {
+    if (!e.repeat) lamina(d);
+  } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    const palavras = palavrasEscolhidas();
+    if (!palavras.length && !estado.longoSelTexto && !estado.longoSelApoio && !estado.longoSel) return;
     e.preventDefault();
-    tentar(() => api.longoTirarTexto({ ep: d.ep, id: estado.longoSelTexto })).then((r) => { if (r) { estado.longoSelTexto = null; mostrarLongo(); } });
-  } else if ((e.key === 'Delete' || e.key === 'Backspace') && estado.longoSelApoio && d) {
+    // tecla segurada: tirava as palavras e, na repetição, o pedaço que estava escolhido por baixo
+    if (e.repeat) return;
+    if (palavras.length) tirarPalavras(d, palavras);
+    else apagarEscolhido(d);
+  } else if (comando && !e.shiftKey && e.key.toLowerCase() === 'z' && d.podeDesfazer) {
     e.preventDefault();
-    tentar(() => api.longoTirarApoio({ ep: d.ep, id: estado.longoSelApoio })).then((r) => { if (r) { estado.longoSelApoio = null; mostrarLongo(); } });
-  } else if ((e.key === 'Delete' || e.key === 'Backspace') && estado.longoSel && d) {
-    e.preventDefault();
-    tentar(() => api.longoMexer({ ep: d.ep, op: 'apagar', args: { id: estado.longoSel } })).then((r) => { if (r) { estado.longoSel = null; mostrarLongo(); } });
-  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && d?.podeDesfazer) {
-    e.preventDefault();
-    tentar(() => api.longoDesfazer({ ep: d.ep })).then((r) => r && mostrarLongo());
+    desfazerNoLongo(d);
   }
 });
 

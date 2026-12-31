@@ -6,9 +6,12 @@ A [LICENSE](LICENSE) vale para o código do MovieIA. O que é de outros segue a 
 
 | O quê | Licença | Onde |
 |---|---|---|
-| [Montserrat](https://github.com/JulietaUla/Montserrat) | SIL OFL 1.1 ([texto](motor/public/fontes/OFL.txt)) | `motor/public/fontes/` e `src/ui/render/fontes/` |
+| [Montserrat](https://github.com/JulietaUla/Montserrat) | SIL OFL 1.1 ([texto](motor/public/fontes/OFL.txt)) | `motor/public/fontes/`, a letra dos vídeos |
+| [Unbounded](https://github.com/googlefonts/unbounded) | SIL OFL 1.1 ([texto](src/ui/render/fontes/OFL.txt)) | `src/ui/render/fontes/`, os títulos da janela |
+| [Figtree](https://github.com/erikdkennedy/figtree) | SIL OFL 1.1 ([texto](src/ui/render/fontes/OFL.txt)) | `src/ui/render/fontes/`, o texto da janela |
 
-O ícone e o fundo da lateral são arte do autor do MovieIA. Nenhum som, música, vídeo, modelo 3D ou
+O ícone e a arte em `assets/`, a claquete que aparece nas telas (`src/ui/render/pet.js`) e o nome desenhado
+no topo são do autor do MovieIA. Nenhum som, música, vídeo, modelo 3D ou
 foto vai junto.
 
 ## É baixado no seu computador

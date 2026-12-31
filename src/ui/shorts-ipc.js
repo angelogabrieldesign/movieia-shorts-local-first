@@ -118,7 +118,9 @@ async function rodarAgenteNoApp({ agente, pautaId, dias, episodio, take, pedido,
   equipeRodando.add(chave);
   try {
     // take/pedido: a pessoa escolheu o vídeo
-    const opcoes = { pautaId, episodio, ...(take ? { take, pedido, ...(quantos ? { quantos } : {}) } : {}) };
+    // sem vídeo nem episódio, o Cortes trabalha só nas pastas da vez
+    const daVez = agente === 'cortes' && !take && !episodio;
+    const opcoes = { pautaId, episodio, ...(take ? { take } : {}), ...(daVez ? { daVez } : {}), ...(take || daVez ? { pedido, ...(quantos ? { quantos } : {}) } : {}) };
     const r = await canal.rodar(store.carregar(), agente, opcoes);
     if (!r.ok) throw new Error(r.motivo);
     if (r.vazio) return { vazio: true, motivo: r.motivo };
@@ -147,9 +149,9 @@ ipcMain.handle('canalRodar', (_e, dados = {}) => rodarAgenteNoApp(dados));
 // resultado é gravado na base fresca no fim.
 const shortsGerando = {};
 let olhoRodando = null;
-leitura('shortsTakes', (base) => shorts.takesParaEscolher(base));
+leitura('shortsTakes', (base) => shorts.takesParaEscolher(base).filter((t) => material.naVez(base, t)));
 leitura('shorts', (base) => {
-  const cat = shorts.catalogo(base);
+  const cat = shorts.catalogo(base).filter((c) => material.naVez(base, c));
   return {
     lista: Object.values(shorts.garantir(base)).sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).map(({ desfazer, ...sh }) => ({ ...sh, passos: (desfazer || []).length, segundos: shorts.tempoTrecho(sh), noDrive: envio.videoNoDrive(sh), episodio: envio.episodioDoShort(base, sh), estacao: require('../core/hoje').estacao(sh, { gerando: shortsGerando }) })),
     podeEnviar: podeEnviar(base),
@@ -160,7 +162,7 @@ leitura('shorts', (base) => {
     paraRefazer: (base.canal?.shortsReprovados || []).filter((r) => !r.refeito).slice(-5).reverse().map((r) => ({ id: r.id, em: r.em, episodio: r.episodio, gancho: r.gancho, motivo: [...r.motivos, r.texto].filter(Boolean).join(' · ') })),
     motivos: shorts.MOTIVOS,
     projeto: shorts.estadoProjeto(base),
-    material: { videos: cat.length, catalogados: cat.filter((c) => c.momentos).length, indexado: !!base.canalDrive?.indice, podeLer: podeEnviar(base) },
+    material: { videos: cat.length, catalogados: cat.filter((c) => c.momentos).length, indexado: !!base.canalDrive?.indice, podeLer: podeEnviar(base), pastas: material.daVez(base) },
     gerando: { ...shortsGerando },
     olho: olhoRodando,
     pautas: (base.canal?.pautas?.lista || []).map((p) => ({ id: p.id, episodio: p.episodio, titulo: p.titulo_provisorio })),
@@ -212,9 +214,28 @@ function exportarEmFila(ids) {
     filaDeExportar = filaDeExportar.then(() => exportarShort(id, { daFila: true })).catch(() => {});
   }
 }
+// escolher as pastas da vez: navegar lê um nível só; escolher lê só as marcadas
+ipcMain.handle('drivePastas', (_e, { id } = {}) => material.navegar(store.carregar(), { id, diretorioDados: store.diretorioDados() }));
+ipcMain.handle('drivePastasEscolher', async (_e, { ids } = {}) => {
+  if (olhoRodando) throw new Error('a IA está assistindo aos vídeos — espere terminar para trocar as pastas');
+  olhoRodando = 'lendo as pastas escolhidas';
+  try {
+    const base = store.carregar();
+    material.escolherPastas(base, ids);
+    await material.atualizar(base, { diretorioDados: store.diretorioDados() });
+    // sobre a base fresca: a leitura leva alguns segundos, e a tela pode ter salvo outra coisa
+    const fresca = store.carregar();
+    fresca.canalDrive = { ...fresca.canalDrive, daVez: base.canalDrive.daVez, indice: base.canalDrive.indice };
+    store.salvar(fresca);
+    return fresca.canalDrive.daVez;
+  } finally {
+    olhoRodando = null;
+  }
+});
 ipcMain.handle('canalOlho', async () => {
   if (olhoRodando) throw new Error('o Olho já está catalogando');
-  olhoRodando = 'atualizando o índice do Drive';
+  if (!material.daVez(store.carregar()).length) throw new Error('escolha antes as pastas do Drive que você quer editar');
+  olhoRodando = 'atualizando as pastas escolhidas';
   try {
     const base = store.carregar();
     await material.atualizar(base, { diretorioDados: store.diretorioDados() });

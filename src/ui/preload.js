@@ -15,7 +15,7 @@ const canais = [
   'hoje', 'configurar', 'configurarPularYoutube', 'googleCliente', 'googleConectar', 'drivePasta', 'abrirLink',
   'perfilDefinir', 'perfilTextos',
   // a mesa e o estúdio dos Shorts
-  'shorts', 'shortsTakes', 'shortsLimpar', 'shortsInstalarProjeto', 'shortsInstalando', 'canalOlho', 'canalRodar', 'falhaVista',
+  'shorts', 'shortsTakes', 'shortsLimpar', 'shortsInstalarProjeto', 'shortsInstalando', 'canalOlho', 'drivePastas', 'drivePastasEscolher', 'canalRodar', 'falhaVista',
   'shortEditar', 'shortAprovar', 'shortDescartar', 'shortGerar', 'shortDesfazer', 'shortAbrir', 'shortReprovar', 'shortRefazer', 'shortMotion', 'shortTirarMotion',
   'shortDrive', 'shortSalvarEnviar', 'shortConferencia', 'shortQuadrosConferencia', 'shortCortes', 'shortPreviaPlayer', 'shortPreparar',
   'shortTempo', 'shortAparar', 'shortRemover', 'shortRestaurar', 'shortLiberar', 'shortQuadroCensura',

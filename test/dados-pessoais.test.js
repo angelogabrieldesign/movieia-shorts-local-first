@@ -77,9 +77,12 @@ test('os padrões pegam o que precisam pegar', () => {
 
 test('só vai no repositório a mídia do próprio app', () => {
   const midia = arquivos().filter((f) => /\.(?:mp4|mov|webm|m4v|wav|mp3|m4a|aac|jpg|jpeg|heic|png|webp|pdf|stl|3mf|ttf|otf|woff2?)$/i.test(f));
-  const pode = /^(?:assets\/icone\.png|assets\/designer\/[\w-]+\.png|test\/fixtures\/mp4\/[\w-]+\.(?:mp4|aac)|src\/ui\/render\/fontes\/montserrat-normal\.woff2|motor\/public\/fontes\/Montserrat-\d00\.ttf)$/;
+  const pode = /^(?:assets\/icone\.png|assets\/designer\/[\w-]+\.png|test\/fixtures\/mp4\/[\w-]+\.(?:mp4|aac)|src\/ui\/render\/fontes\/(?:figtree-[46]00|unbounded-var)\.woff2|motor\/public\/fontes\/Montserrat-\d00\.ttf)$/;
   assert.deepStrictEqual(midia.filter((f) => !pode.test(f)), []);
 });
+
+/** O xmlns do SVG tem cara de endereço, mas é só o nome do formato: ninguém o visita. */
+const semNamespace = (t) => t.replace(/xmlns=\\?"http:\/\/www\.w3\.org\/2000\/svg\\?"/g, '');
 
 test('o app não fala com servidor de ninguém: só Google e YouTube', () => {
   const dir = path.join(RAIZ, 'src');
@@ -88,10 +91,11 @@ test('o app não fala com servidor de ninguém: só Google e YouTube', () => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const f = path.join(d, e.name);
       if (e.isDirectory()) andar(f);
-      else if (/\.(?:js|mjs|html)$/.test(e.name)) for (const m of fs.readFileSync(f, 'utf8').matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) hosts.add(m[1].toLowerCase());
+      else if (/\.(?:js|mjs|html)$/.test(e.name)) for (const m of semNamespace(fs.readFileSync(f, 'utf8')).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) hosts.add(m[1].toLowerCase());
     }
   };
   andar(dir);
+  assert.match(semNamespace('<svg xmlns="http://www.w3.org/2000/svg"><use href="http://www.w3.org/x"/>'), /w3\.org\/x/, 'só o namespace é perdoado, não o endereço');
   const pode = /^(?:127\.0\.0\.1|localhost|youtu\.be|(?:[\w-]+\.)*(?:googleapis|google|youtube|ytimg)\.com)$/;
   assert.deepStrictEqual([...hosts].filter((h) => !pode.test(h)), []);
 });
