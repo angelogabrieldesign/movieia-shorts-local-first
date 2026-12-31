@@ -33,8 +33,8 @@ npm run cli -- versao          # mostra onde os dados vão morar
 npm run cli -- ajuda           # todos os comandos
 ```
 
-Tudo o que a janela faz, a linha de comando também faz (`npm run cli -- <comando>`). Use a linha
-de comando para configurar e mostre o resultado na janela (`npm run dev`).
+Quase tudo o que a janela faz, a linha de comando também faz (`npm run cli -- <comando>`); a exceção é
+marcar as pastas do Drive, que é só na janela. Use a linha de comando para configurar e mostre o resultado na janela (`npm run dev`).
 
 A parte de IA chama o **Claude Code** instalado no computador, com o login da pessoa. Confira com
 `claude --version`. Sem ele, o app abre e o estúdio funciona, mas não
@@ -62,7 +62,8 @@ npm run cli -- perfil --hashtagSerie "#OficinaDaLia" --hashtags "#marcenaria, #m
 npm run cli -- perfil                      # confere
 ```
 
-Os nomes acima são exemplo. Na janela, é o passo **Seu canal** em Configurar.
+Os nomes acima são exemplo. Na janela, o botão **Configurar** fica no topo: o passo **Seu canal** pede as
+três primeiras respostas, e a ficha **O seu canal**, logo abaixo em Ajustes, tem o resto.
 
 Depois crie os textos do canal:
 
@@ -145,14 +146,21 @@ npm run cli -- canal olho       # a IA assiste os vídeos (alguns quadros de cad
 Pastas chamadas "Nota Fiscal" e "Documentos" nunca são lidas. Mesmo assim, use uma pasta só com
 material do canal.
 
-Quem não numera os vídeos pode deixar tudo numa pasta comum: os vídeos curtos vão para uma
+Quem não numera os vídeos pode deixar tudo numa pasta comum, dentro da do canal: os vídeos curtos vão para uma
 pasta "Shorts" na raiz, que o app cria com o próximo número livre ("3. Shorts", por exemplo).
 
-Na janela, o botão **Ler o Drive**, na tela Vídeos curtos, faz os dois últimos comandos.
+Na janela, na tela **Vídeos curtos**, a pessoa clica em **Escolher as pastas** e marca de quais pastas
+quer tirar vídeo agora, uma ou mais. O app só lê, assiste e corta o que está dentro delas; o botão
+**Assistir** manda a IA ver o que for novo. A IA nunca escolhe a pasta sozinha. Depois que há pastas
+marcadas, `canal olho` também fica só nelas; `drive` continua lendo tudo.
+
+Vídeo solto na raiz da pasta do canal não aparece nessa escolha: ponha dentro de uma pasta.
 
 ## 7. O primeiro vídeo curto
 
-Na janela: **Fazer vídeos curtos** → escolher o vídeo → esperar → revisar → mandar ao Drive.
+Na janela: **Fazer vídeos curtos** → escolher as pastas (ou um vídeo delas) → esperar → revisar → mandar
+ao Drive. Pelo **Enviar ao Drive** da lista, o app mostra antes quadros do vídeo, e só libera o envio depois
+deles; pelo estúdio, o vídeo já está à vista e o envio é direto.
 
 Pela linha de comando:
 
@@ -170,7 +178,7 @@ Junto do vídeo vai um `.post.json` com a legenda e o título para cada rede. O 
 ## 8. Referências e hashtags (opcional)
 
 Precisa de uma chave da **YouTube Data API v3**, do mesmo projeto do Google. A pessoa cola em
-Configurar.
+Configurar. Os nichos se preenchem ali também, na ficha **O seu canal**.
 
 ```bash
 npm run cli -- perfil nicho "Marcenaria" --buscas "marcenaria iniciante, móveis sob medida" --fora "woodworking for beginners"
@@ -186,7 +194,7 @@ da cota diária de 10 mil.
 A equipe pensa melhor com os números do canal. Se outro programa dela já os tem, ele pode deixar
 dois arquivos na raiz da pasta do canal: `fatos-do-canal.json` e `desempenho-do-canal.json`. O
 formato, com dados inventados, está em `test/fixtures/entregas/`. Para trazer:
-`npm run cli -- entregas buscar`. Sem eles, a leitura da semana e o "Postar hoje" ficam vazios, e o
+`npm run cli -- entregas buscar`. Sem eles, a leitura da semana fica vazia, o "Postar hoje" não aparece, e o
 resto funciona.
 
 **Pré-montagem de episódio** (`episodio V1 montar`): depende do `filmcraft-cli`, um programa de

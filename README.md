@@ -11,7 +11,7 @@ gancho; o app corta, põe a legenda, cobre dado pessoal e exporta. Você revisa 
 
 ## O que o app faz
 
-- **Vídeos curtos a partir das suas gravações:** a IA vê os vídeos do Drive, monta uma linha do tempo
+- **Vídeos curtos a partir das suas gravações:** você marca as pastas do Drive; a IA vê os vídeos delas, monta uma linha do tempo
   de cada um e propõe de 1 a 3 vídeos curtos com gancho, letreiros e chamada.
 - **Um vídeo, três redes:** cada um sai na vertical (1080 × 1920) e serve para Shorts, Reels e TikTok.
   Ao lado vai o texto do post para cada rede. Hoje a legenda do post é a mesma nas três, e o YouTube
@@ -51,7 +51,7 @@ npm run dev          # abre o app (na primeira vez, baixa o Electron: uns 120 MB
 ```
 
 O app abre em **Configurar**, com cinco passos: seu canal, Google, pasta, YouTube (opcional) e o
-primeiro vídeo curto. O passo a passo está no [GUIA-DA-IA.md](GUIA-DA-IA.md).
+primeiro vídeo curto. O menu fica no topo da janela, e ⌘K (Ctrl+K no Windows) busca qualquer ação. O passo a passo está no [GUIA-DA-IA.md](GUIA-DA-IA.md).
 
 ## Para onde vão os seus dados
 
