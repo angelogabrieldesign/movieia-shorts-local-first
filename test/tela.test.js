@@ -116,6 +116,16 @@ test('a IA não escolhe mais sozinha de onde sai o próximo vídeo curto', () =>
   assert.match(ler('shorts-ipc.js'), /const daVez = agente === 'cortes' && !take && !episodio;/);
 });
 
+test('com tudo assistido, ainda dá para reler as pastas da vez: é assim que uma gravação nova aparece', () => {
+  const botao = /id="sh-olho"[^\n]*?<\/button>/.exec(app)[0];
+  const feito = new Function('d', 'faltaCatalogo', 'textoAssistir', `return \`<button ${botao}\`;`);
+  const ver = (olho, falta) => feito({ olho }, falta, (n) => `Assistir ${n}`);
+  assert.match(ver(null, 0), /Procurar vídeos novos/);
+  assert.doesNotMatch(ver(null, 0), / disabled/);
+  assert.match(ver(null, 3), />Assistir 3</);
+  assert.match(ver('lendo', 0), / disabled/);
+});
+
 test('a conferência só libera o envio depois dos quadros', () => {
   const conf = /async function abrirConferencia[\s\S]*?\n\}\n/.exec(app)[0];
   const antes = conf.slice(0, conf.indexOf('api.shortQuadrosConferencia'));

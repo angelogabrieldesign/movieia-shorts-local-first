@@ -10,9 +10,9 @@ A [LICENSE](LICENSE) vale para o código do MovieIA. O que é de outros segue a 
 | [Unbounded](https://github.com/googlefonts/unbounded) | SIL OFL 1.1 ([texto](src/ui/render/fontes/OFL.txt)) | `src/ui/render/fontes/`, os títulos da janela |
 | [Figtree](https://github.com/erikdkennedy/figtree) | SIL OFL 1.1 ([texto](src/ui/render/fontes/OFL.txt)) | `src/ui/render/fontes/`, o texto da janela |
 
-O ícone e a arte em `assets/`, a claquete que aparece nas telas (`src/ui/render/pet.js`) e o nome desenhado
-no topo são do autor do MovieIA. Nenhum som, música, vídeo, modelo 3D ou
-foto vai junto.
+O ícone e a arte em `assets/` e a claquete que aparece nas telas (`src/ui/render/pet.js`) são do autor do
+MovieIA. O nome no topo da janela é escrito com a Unbounded. Nenhum som, música, vídeo, modelo 3D ou foto
+vai junto.
 
 ## É baixado no seu computador
 
