@@ -39,14 +39,14 @@ test('os agentes recebem o perfil: nenhum marcador sobra, com o perfil cheio ou 
   const pasta = perfil.PASTA_DOS_AGENTES;
   const todos = fs.readdirSync(pasta).filter((f) => !perfil.TEXTOS.includes(f));
   assert.ok(todos.length >= 20);
-  for (const p of [{}, { canal: 'Oficina da Lia', criador: 'Lia', assunto: 'marcenaria', arroba: '@lia', site: 'lia.example', hashtagSerie: '#lia' }]) {
+  for (const p of [{}, { canal: 'Canal de Exemplo', criador: 'Lia', assunto: 'marcenaria', arroba: 'nome do canal', site: 'seucanal.example', hashtagSerie: '#SerieDeExemplo' }]) {
     store.salvar({ ...store.carregar(), perfil: p });
     for (const f of todos) {
       const a = claude.lerAgente(path.join(pasta, f));
       assert.doesNotMatch(a.corpo, /\{\{\w+\}\}/, f);
     }
   }
-  assert.match(claude.lerAgente(path.join(pasta, 'cortes.md')).corpo, /Oficina da Lia/);
+  assert.match(claude.lerAgente(path.join(pasta, 'cortes.md')).corpo, /Canal de Exemplo/);
 });
 
 test('os textos do canal: valem os da pessoa, e criar de novo nunca passa por cima', () => {

@@ -47,7 +47,7 @@ Short** (o 0 é o começo do Short).
 - `link` `{ titulo, endereco, confirma? }`: uma notificação desce do topo (de y 3% a 20%, largura
   toda). Use quando a fala diz que **abriu / apareceu o link**. `titulo` curto ("Link aberto").
   `endereco` é sempre o do próprio canal, nunca o perfil ou o site de outra pessoa. Perfil:
-  {{arroba}}. Site: {{site}}. Escreva como endereço ("instagram.com/seu.perfil" ou "seusite.com"). Se
+  {{arroba}}. Site: {{site}}. Escreva como endereço ("instagram.com/nome-do-canal" ou "seusite.example"). Se
   nenhum dos dois for um endereço ou @ de verdade, não use esta peça: não invente. `confirma`
   (segundos dentro da peça) é quando entra o ✓, na palavra que confirma.
 - `presente` `{ x, y }`: uma caixa de presente desenhada sobe girando e assenta de frente. Ocupa ~25% em
@@ -137,6 +137,6 @@ do tempo):
 ```json
 { "motion": [
   { "tipo": "apontar", "de": 3.0, "ate": 4.6, "x": 72, "y": 69, "rotulo": "Cartão fidelidade", "lado": "direita", "frase": "esse cartão" },
-  { "tipo": "link", "de": 20.0, "ate": 24.3, "titulo": "Link aberto", "endereco": "instagram.com/seu.perfil", "confirma": 2.7, "frase": "viu que já abriu o link?" }
+  { "tipo": "link", "de": 20.0, "ate": 24.3, "titulo": "Link aberto", "endereco": "instagram.com/nome-do-canal", "confirma": 2.7, "frase": "viu que já abriu o link?" }
 ] }
 ```

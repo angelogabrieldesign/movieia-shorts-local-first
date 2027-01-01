@@ -56,9 +56,9 @@ Pergunte, uma coisa de cada vez:
 ## 3. O perfil do canal
 
 ```bash
-npm run cli -- perfil --canal "Oficina da Lia" --criador "Lia" --assunto "marcenaria para iniciantes"
+npm run cli -- perfil --canal "Canal de Exemplo" --criador "Nome da pessoa" --assunto "marcenaria para iniciantes"
 npm run cli -- perfil --arroba "<o @ do canal>" --site "seucanal.example" --cor "#c8642b"
-npm run cli -- perfil --hashtagSerie "#OficinaDaLia" --hashtags "#marcenaria, #madeira"
+npm run cli -- perfil --hashtagSerie "#SerieDeExemplo" --hashtags "#marcenaria, #madeira"
 npm run cli -- perfil                      # confere
 ```
 

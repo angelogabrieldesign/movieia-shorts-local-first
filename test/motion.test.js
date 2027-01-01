@@ -137,7 +137,7 @@ test('direção: o texto da peça fica o tempo de ler (0,3 s por palavra + 0,5 s
   const ok = { tipo: 'apontar', de: 5, ate: 6.8, x: 50, y: 60, rotulo: 'Banco dobrável', lado: 'direita' };
   assert.deepEqual(motion.falhasDeDirecao([ok], 30), []);
   assert.match(motion.falhasDeDirecao([{ ...ok, ate: 6.3 }], 30).join(), /motion 1: o rótulo "Banco dobrável" pede 1,6 s na tela para ser lido \(tem 1,3 s\)/);
-  assert.match(motion.falhasDeDirecao([{ tipo: 'link', de: 5, ate: 6.5, titulo: 'Link aberto', endereco: 'instagram.com/canalexemplo' }], 30).join(), /pede 1,9 s/);
+  assert.match(motion.falhasDeDirecao([{ tipo: 'link', de: 5, ate: 6.5, titulo: 'Link aberto', endereco: 'instagram.com/nome-do-canal' }], 30).join(), /pede 1,9 s/);
   assert.match(motion.falhasDeDirecao([{ ...ok, ate: 11.5 }], 30).join(), /fica 6,5 s: a peça passa de 6 s/);
 });
 
@@ -151,7 +151,7 @@ test('direção: um herói por vez — perfil e presente não dividem a tela', (
 });
 
 test('direção: o gancho (topo, 0 a 2,5 s) e a faixa da legenda ficam livres', () => {
-  assert.match(motion.falhasDeDirecao([{ tipo: 'link', de: 1, ate: 3.5, titulo: 'Link', endereco: 'instagram.com/canalexemplo' }], 30).join(), /motion 1: bate no gancho \(topo, até 2,5 s\)/);
+  assert.match(motion.falhasDeDirecao([{ tipo: 'link', de: 1, ate: 3.5, titulo: 'Link', endereco: 'instagram.com/nome-do-canal' }], 30).join(), /motion 1: bate no gancho \(topo, até 2,5 s\)/);
   assert.match(motion.falhasDeDirecao([{ tipo: 'apontar', de: 0.5, ate: 2.5, x: 50, y: 36, rotulo: 'Peça', lado: 'direita' }], 30).join(), /bate no gancho/);
   assert.deepEqual(motion.falhasDeDirecao([{ tipo: 'apontar', de: 0.5, ate: 2.5, x: 50, y: 60, rotulo: 'Peça', lado: 'direita' }], 30), []);
   const presente = { tipo: 'presente', de: 5, ate: 8, x: 50, y: 75 };

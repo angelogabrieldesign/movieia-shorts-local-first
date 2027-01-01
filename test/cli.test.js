@@ -24,7 +24,7 @@ const rodar = (...args) => {
 
 test('perfil: guarda, mostra, cria nicho e os textos do canal na pasta de dados', () => {
   assert.match(rodar('perfil').saida, /canal\s+—/);
-  const r = rodar('perfil', '--canal', 'Oficina da Lia', '--criador', 'Lia', '--assunto', 'marcenaria', '--hashtags', 'marcenaria, #madeira');
+  const r = rodar('perfil', '--canal', 'Canal de Exemplo', '--criador', 'Lia', '--assunto', 'marcenaria', '--hashtags', 'marcenaria, #madeira');
   assert.ok(r.ok, r.saida);
   assert.match(r.saida, /hashtags\s+#marcenaria, #madeira/);
   assert.match(rodar('perfil', 'nicho', 'Marcenaria', '--buscas', 'móveis, marcenaria iniciante').saida, /1 nicho/);

@@ -399,7 +399,7 @@ test('limpar propostas: só o que ainda é proposta em texto; aprovado e pronto 
 const MOTION = [
   { tipo: 'apontar', de: 0.2, ate: 1.2, x: 72, y: 69, rotulo: 'Banco dobrável', lado: 'direita' },
   { tipo: 'perfil', de: 1, ate: 2.9, x: 58, y: 17, origem: { x: 68, y: 70 } },
-  { tipo: 'link', de: 1.5, ate: 2.9, titulo: 'Link aberto', endereco: 'instagram.com/seu.perfil' },
+  { tipo: 'link', de: 1.5, ate: 2.9, titulo: 'Link aberto', endereco: 'instagram.com/nome-do-canal' },
 ];
 
 test('motion: o app confere a peça, guarda e manda ao render; o Short pronto volta a pedir exportação', async () => {
@@ -424,7 +424,7 @@ test('motion: o app confere a peça, guarda e manda ao render; o Short pronto vo
 
 test('motion: o que a peça desenha não é censurado depois do render', () => {
   const sh = { textos: [], motion: MOTION };
-  // "@seu.perfil" no cartão, aos 3 s
+  // o perfil no cartão, aos 3 s
   assert.equal(shorts.sobreTextoDoApp({ x: 50, y: 15, w: 10, h: 3 }, 1.2, sh), true);
   // o mesmo lugar depois que o cartão e a notificação saíram é dado de verdade
   assert.equal(shorts.sobreTextoDoApp({ x: 50, y: 15, w: 10, h: 3 }, 3.2, sh), false);
@@ -435,13 +435,13 @@ test('motion: o que a peça desenha não é censurado depois do render', () => {
 
 test('legenda: as trocas valem para toda exportação, só a palavra inteira, com a pontuação no lugar', () => {
   const arq = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'leg-')), 'x.json');
-  fs.writeFileSync(arq, JSON.stringify([{ text: 'Opa' }, { text: ' Lya,' }, { text: ' Lyada' }, { text: ' do Rusticos,' }]));
+  fs.writeFileSync(arq, JSON.stringify([{ text: 'Opa' }, { text: ' Lya,' }, { text: ' Lyada' }, { text: ' do Bancos,' }]));
   const b = { canal: {} };
   shorts.trocarNaLegenda(b, 'Lya', 'Lia');
-  shorts.trocarNaLegenda(b, 'Rusticos', 'Rusticas');
+  shorts.trocarNaLegenda(b, 'Bancos', 'Bancas');
   assert.throws(() => shorts.trocarNaLegenda(b, 'duas palavras', 'x'), /uma palavra/);
   assert.equal(shorts.corrigirLegenda(arq, b.canal.legendaTrocas), 2);
-  assert.deepEqual(JSON.parse(fs.readFileSync(arq, 'utf8')).map((c) => c.text), ['Opa', ' Lia,', ' Lyada', ' do Rusticas,']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(arq, 'utf8')).map((c) => c.text), ['Opa', ' Lia,', ' Lyada', ' do Bancas,']);
   assert.equal(shorts.corrigirLegenda(arq, b.canal.legendaTrocas), 0, 'rodar de novo não muda nada');
 });
 
