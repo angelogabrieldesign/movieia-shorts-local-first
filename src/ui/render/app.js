@@ -2870,7 +2870,7 @@ document.addEventListener('pointerdown', (e) => { estado.longoMao = !!e.target.c
 for (const fim of ['pointerup', 'pointercancel']) document.addEventListener(fim, () => { estado.longoMao = false; });
 
 /** O que muda o desenho, sem as palavras: um episódio tem milhares, e o relógio compara a cada 3 s. */
-const assinaturaDoLongo = (eps, d) => JSON.stringify([eps, d.assinatura, d.vista, d.opcoes, d.ordem, d.temRoteiro, d.aprovado?.em, d.aprovadoAntes, !!d.linha, d.podeDesfazer, d.zoomLigado, !!d.transcrevendo,
+const assinaturaDoLongo = (eps, d) => JSON.stringify([eps, d.assinatura, d.vista, d.camadas, d.opcoes, d.ordem, d.temRoteiro, d.aprovado?.em, d.aprovadoAntes, !!d.linha, d.podeDesfazer, d.zoomLigado, !!d.transcrevendo,
   d.takes.map((t) => [t.id, t.transcrito, t.temLeve, t.temAudio, t.cena?.n]), [...d.apoios, ...d.textos].map((x) => [x.id, x.ini, x.fim, x.temLeve])]);
 
 async function mostrarLongo({ relogio = false } = {}) {

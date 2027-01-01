@@ -461,6 +461,12 @@ test('"Roteiro" de um episódio antigo abre o roteiro dele, não a pauta da sema
   assert.strictEqual(f.pautaNaTela({ roteiros: {} }, []), null);
 });
 
+test('o relógio do longo percebe mudança no conteúdo das camadas', () => {
+  const assinatura = new Function(`return ${/const assinaturaDoLongo = ([\s\S]*?);/.exec(app)[1]}`)();
+  const d = { takes: [], apoios: [], textos: [], camadas: 'antes' };
+  assert.notStrictEqual(assinatura([], d), assinatura([], { ...d, camadas: 'depois' }));
+});
+
 test('o roteiro sem a pauta guardada se lê inteiro, sem botão de agente que falharia', () => {
   const estado = { roteiroAberto: 'solto' };
   const f = new Function('estado', 'esc', 'icone', 'fonte', 'botaoAgente', 'blocoBusca', 'nomeEpisodio', `${pedaco('function detalhePauta', '\n\n// ── ajustes')}; return detalhePauta;`)(estado, String, () => '', () => '', () => 'AGENTE', () => '', (e) => `Episódio ${e}`);
