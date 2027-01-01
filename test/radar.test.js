@@ -146,7 +146,7 @@ test('só entra vídeo que fala do assunto: vale um dos termos do perfil no tít
   assert.equal(radar.doAssunto({ title: 'Fiz uma mesa', description: 'woodworking for beginners' }, termos), true);
   assert.equal(radar.doAssunto({ title: 'Desenho para colorir' }, termos), false);
   assert.equal(radar.doAssunto({ title: 'Desenho para colorir' }, []), true, 'sem termos, vale tudo que a busca trouxe');
-  assert.equal(radar.doAssunto({ title: 'ligue 11999990000 marcenaria' }, termos), false, 'anúncio com telefone');
+  assert.equal(radar.doAssunto({ title: 'ligue 000000000 marcenaria' }, termos), false, 'anúncio com telefone');
   assert.equal(radar.doAssunto({ title: `ligue (${['11', '99999-0000'].join(') ')} sobre marcenaria` }, termos), false, 'telefone formatado também não é referência');
   assert.equal(radar.doAssunto({ title: 'Marcenaria: comparativo 2025 2026' }, termos), true, 'dois anos seguidos não são telefone');
 

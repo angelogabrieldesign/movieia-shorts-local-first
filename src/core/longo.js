@@ -1030,10 +1030,11 @@ function tirarTexto(base, ep, id) {
 /** Os arquivos dos textos para o CapCut: o .srt e a lista com timecode, ao lado do vídeo. */
 function gravarTextos(ed, destino, ep, fps = 30) {
   const premiere = require('./premiere');
-  if (!ed.textos.length) return null;
-  fs.mkdirSync(destino, { recursive: true });
   const srt = path.join(destino, `${ep} — textos.srt`);
   const lista = path.join(destino, `${ep} — textos.txt`);
+  // tirou o último texto: as listas da exportação anterior ainda o traziam, e iam para o editor
+  if (!ed.textos.length) { for (const f of [srt, lista]) fs.rmSync(f, { force: true }); return null; }
+  fs.mkdirSync(destino, { recursive: true });
   fs.writeFileSync(srt, premiere.srt(ed.textos));
   fs.writeFileSync(lista, premiere.listaDeTextos(ed.textos, fps, ep));
   return { srt, lista };

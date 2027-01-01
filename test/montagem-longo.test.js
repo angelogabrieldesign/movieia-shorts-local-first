@@ -165,7 +165,9 @@ test('os textos: o agente marca destaque e nome; a edição os põe no lugar, e 
   assert.strictEqual(longo.edicao(base, 'V11', { diretorioDados: dados }).textos.length, 2);
   longo.desfazerLinha(base, 'V11');
   assert.strictEqual(longo.edicao(base, 'V11', { diretorioDados: dados }).textos.length, 3, '⌘Z devolve o texto');
+  fs.writeFileSync(path.join(pasta, 'meu.txt'), 'da pessoa');
   assert.strictEqual(longo.gravarTextos({ textos: [] }, pasta, 'V11'), null, 'sem texto, sem arquivo');
+  assert.deepStrictEqual(fs.readdirSync(pasta), ['meu.txt'], 'as listas velhas saem; o resto da pasta fica');
 });
 
 test('a edição marca o zoom de cada pedaço, e desligar tira todos', (t) => {

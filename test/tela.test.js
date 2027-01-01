@@ -461,6 +461,35 @@ test('"Roteiro" de um episódio antigo abre o roteiro dele, não a pauta da sema
   assert.strictEqual(f.pautaNaTela({ roteiros: {} }, []), null);
 });
 
+test('a tela de Pautas desenha o roteiro antigo, rola até ele uma vez, e a pauta da semana o solta', async () => {
+  const estado = { tela: 'equipe' };
+  const c = { rodando: [], pautas: { em: 'x', recomendada: 'n1', lista: [{ id: 'n1', episodio: 'V9' }] }, titulos: {}, roteiros: { velha: { episodio: 'V3', cenas: [], pauta: { id: 'velha', episodio: 'V3' } } } };
+  const caixa = { dataset: {} };
+  let html = '';
+  let rolou = 0;
+  const claquete = { dataset: { abrirPauta: 'n1' }, addEventListener: (_e, fn) => { claquete.clicar = fn; } };
+  const vazio = () => '';
+  const deps = {
+    estado, api: { canal: async () => c }, tentar: (fn) => fn(), esc: String, clearTimeout: vazio,
+    $: (s) => (s === '.pt-aberta' ? { scrollIntoView: () => { rolou++; } } : caixa), $$: (s) => (s === '[data-abrir-pauta]' ? [claquete] : []),
+    trocarSemPerder: (_c, h) => { html = h; }, detalhePauta: (_c, p) => `ABERTA:${p.id};`, falhasDaTela: () => [],
+  };
+  for (const nome of ['leituraFalhou', 'marcarRelogio', 'faixaDeFalha', 'leituraDaSemana', 'botaoAgente', 'creditosDaEquipe', 'quandoFoi', 'chamarAgente', 'ligarCopiar', 'ligarFalhas']) deps[nome] = vazio;
+  const t = new Function(...Object.keys(deps), `${pedaco('async function mostrarEquipe', '/**\n * A pauta que a tela mostra')}\n${pedaco('function pautaNaTela', '\n}\n')}\n}\nreturn { mostrarEquipe, abrirPautaDoEpisodio };`)(...Object.values(deps));
+  t.abrirPautaDoEpisodio('velha', true);
+  await t.mostrarEquipe();
+  assert.match(html, /ABERTA:velha;/);
+  await t.mostrarEquipe();
+  assert.strictEqual(rolou, 1, 'o redesenho seguinte não puxa a tela');
+  claquete.clicar();
+  await new Promise(setImmediate);
+  assert.match(html, /ABERTA:n1;/);
+  assert.strictEqual(estado.roteiroDoEpisodio, null);
+  // e o botão do episódio chega nessa função, dizendo que é roteiro
+  assert.match(app, /data-ep-pauta="[^`]*?\$\{e\.pautaDoRoteiro \? ' data-ep-roteiro' : ''\}/);
+  assert.match(app, /'\[data-ep-pauta\]'[^\n]*abrirPautaDoEpisodio\(b\.dataset\.epPauta, b\.hasAttribute\('data-ep-roteiro'\)\)/);
+});
+
 test('o relógio do longo percebe mudança no conteúdo das camadas', () => {
   const assinatura = new Function(`return ${/const assinaturaDoLongo = ([\s\S]*?);/.exec(app)[1]}`)();
   const d = { takes: [], apoios: [], textos: [], camadas: 'antes' };
@@ -474,6 +503,7 @@ test('o roteiro sem a pauta guardada se lê inteiro, sem botão de agente que fa
   const h = f(c, { id: 'solto', episodio: '2', semPauta: true, antiga: true, prova: [], broll: [] });
   assert.match(h, /Episódio 2[\s\S]*olá/);
   assert.ok(!/AGENTE|undefined/.test(h));
+  assert.match(f(c, { id: 'solto', episodio: '2', antiga: true, pergunta: 'q', prova: [], broll: [] }), /AGENTE/, 'a pauta guardada com o roteiro os agentes acham: dá para refazer');
 });
 
 test('os números da régua nunca encostam um no outro, em nenhum zoom', () => {

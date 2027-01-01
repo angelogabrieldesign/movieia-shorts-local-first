@@ -45,6 +45,8 @@ const PADROES = [
   { nome: 'id de banco ou conta (UUID)', re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi },
   { nome: 'CPF ou CNPJ', re: /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g },
   { nome: 'telefone', re: /\(\d{2}\) ?9?\d{4}-\d{4}\b|\+55 ?\d{2} ?9?\d{4}-?\d{4}\b/g },
+  // exemplo com @ ou endereço de perfil pode ser a conta de alguém; com hífen, o Instagram não aceita
+  { nome: 'perfil de rede social', re: /["'“]@(?!remotion\b)[A-Za-z0-9_.]{3,30}["'”]|instagram\.com\/(?!angelogabrieldesigner\b)[A-Za-z0-9_.]{2,30}(?![A-Za-z0-9_.-])/g },
 ];
 
 // os do npm têm e-mail de mantenedor e hash; binário não se lê como texto
@@ -69,10 +71,10 @@ test('os padrões pegam o que precisam pegar', () => {
     '/Users/' + 'fulana/Projetos', 'C:\\Users\\' + 'fulana', 'fulana' + '@gmail.com', 'AIza' + 'a'.repeat(35),
     '123456789012-' + 'abcdefghij0123456789abcd' + '.apps.googleusercontent.com', 'ghp_' + 'a1'.repeat(18),
     '1' + 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY', 'UC' + 'aB3dE5fG7hJ9kL1mN3pQ5r',
-    '23ce6959-dea1-47ec-8f71-' + 'f52539d5c7f0', '111.222.333-' + '44', '(11) 9' + '1234-5678',
+    '23ce6959-dea1-47ec-8f71-' + 'f52539d5c7f0', '111.222.333-' + '44', '(11) 9' + '1234-5678', "'@" + "fulana'", 'instagram.com/' + 'fulana',
   ];
   for (const i of iscas) assert.ok(achar(i).length, `passou: ${i}`);
-  for (const bom of ['/Users/exemplo/x', 'nome@example.com', 'AIza…', "'AIza'", 'ID_DE_EXEMPLO_0000000000000000001']) assert.deepStrictEqual(achar(bom), [], bom);
+  for (const bom of ['/Users/exemplo/x', 'nome@example.com', 'instagram.com/nome-do-canal', 'AIza…', "'AIza'", 'ID_DE_EXEMPLO_0000000000000000001']) assert.deepStrictEqual(achar(bom), [], bom);
 });
 
 test('só vai no repositório a mídia do próprio app', () => {

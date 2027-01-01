@@ -29,6 +29,17 @@ function escrita(nome, fn) {
   });
 }
 
+// o ✓ da lista: a aprovação ainda vale? Montar a edição custa ~0,1 s por episódio, e a tela pergunta a cada
+// 3 s enquanto algo anda; só refaz a conta quando algo do episódio mudou
+const contas = new Map();
+function aindaAprovado(base, ep, takes) {
+  const e = base.canal?.longos?.[ep];
+  if (!e?.aprovado) return false;
+  const chave = JSON.stringify([e, takes.map((t) => [t.id, t.palavras])]);
+  if (contas.get(ep)?.chave !== chave) contas.set(ep, { chave, vale: !!longo.edicao(base, ep, { diretorioDados: dir() }).aprovado });
+  return contas.get(ep).vale;
+}
+
 // os episódios que têm takes brutos, com quanto já foi transcrito (a escolha no topo da tela)
 ipcMain.handle('longoEpisodios', () => {
   const base = store.carregar();
@@ -39,7 +50,7 @@ ipcMain.handle('longoEpisodios', () => {
   }
   return [...eps].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).map((ep) => {
     const o = longo.ordem(base, ep, { diretorioDados: dir() });
-    return { ep, takes: o.length, comPalavras: o.filter((t) => t.palavras !== null).length, segundos: o.reduce((s, t) => s + t.segundos, 0), aprovado: !!base.canal?.longos?.[ep]?.aprovado && !!longo.edicao(base, ep, { diretorioDados: dir() }).aprovado };
+    return { ep, takes: o.length, comPalavras: o.filter((t) => t.palavras !== null).length, segundos: o.reduce((s, t) => s + t.segundos, 0), aprovado: aindaAprovado(base, ep, o) };
   }).filter((e) => e.takes);
 });
 ipcMain.handle('longoEdicao', (_e, { ep }) => ({ ...longo.edicao(store.carregar(), ep, { diretorioDados: dir() }), transcrevendo: transcrevendo[ep] || null }));
