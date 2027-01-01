@@ -18,6 +18,24 @@ const handlers = new Set([...(ler('main.js') + ler('shorts-ipc.js') + ler('equip
 const naPonte = new Set(eval(/const canais = (\[[\s\S]*?\]);/.exec(preload)[1]));
 const chamados = new Set([...app.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]).filter((c) => c !== 'caminhoDoArquivo'));
 
+test('o selo de aprovação é recalculado quando mudam os dados da edição', () => {
+  const fonte = ler('longo-ipc.js').match(/const contas = new Map\(\);[\s\S]*?\n}\n/)[0];
+  let palavras = { palavras: [{ texto: 'antes' }] };
+  let contas = 0;
+  const longo = { palavrasDoTake: () => palavras, roteiroDoEpisodio: (base) => base.roteiro, edicao: () => ({ aprovado: ++contas % 2 }) };
+  const f = new Function('longo', 'dir', `${fonte}; return aindaAprovado;`)(longo, () => '/tmp');
+  const base = { canal: { longos: { V1: { aprovado: {} } } }, roteiro: {} };
+  const takes = [{ id: 't', palavras: 1, segundos: 10 }];
+  assert.equal(f(base, 'V1', takes), true);
+  assert.equal(f(base, 'V1', takes), true);
+  palavras = { palavras: [{ texto: 'depois' }] };
+  assert.equal(f(base, 'V1', takes), false);
+  takes[0].segundos = 11;
+  assert.equal(f(base, 'V1', takes), true);
+  base.roteiro = { cenas: [1] };
+  assert.equal(f(base, 'V1', takes), false);
+});
+
 test('todo canal que a tela chama está na ponte', () => {
   assert.deepStrictEqual([...chamados].filter((c) => !naPonte.has(c)), []);
 });

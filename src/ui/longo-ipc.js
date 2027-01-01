@@ -35,7 +35,7 @@ const contas = new Map();
 function aindaAprovado(base, ep, takes) {
   const e = base.canal?.longos?.[ep];
   if (!e?.aprovado) return false;
-  const chave = JSON.stringify([e, takes.map((t) => [t.id, t.palavras])]);
+  const chave = JSON.stringify([e, takes, longo.roteiroDoEpisodio(base, ep), takes.map((t) => longo.palavrasDoTake(dir(), t.id))]);
   if (contas.get(ep)?.chave !== chave) contas.set(ep, { chave, vale: !!longo.edicao(base, ep, { diretorioDados: dir() }).aprovado });
   return contas.get(ep).vale;
 }
