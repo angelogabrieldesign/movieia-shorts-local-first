@@ -39,14 +39,14 @@ ipcMain.handle('longoEpisodios', () => {
   }
   return [...eps].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).map((ep) => {
     const o = longo.ordem(base, ep, { diretorioDados: dir() });
-    return { ep, takes: o.length, comPalavras: o.filter((t) => t.palavras !== null).length, segundos: o.reduce((s, t) => s + t.segundos, 0), aprovado: !!base.canal?.longos?.[ep]?.aprovado };
+    return { ep, takes: o.length, comPalavras: o.filter((t) => t.palavras !== null).length, segundos: o.reduce((s, t) => s + t.segundos, 0), aprovado: !!base.canal?.longos?.[ep]?.aprovado && !!longo.edicao(base, ep, { diretorioDados: dir() }).aprovado };
   }).filter((e) => e.takes);
 });
 ipcMain.handle('longoEdicao', (_e, { ep }) => ({ ...longo.edicao(store.carregar(), ep, { diretorioDados: dir() }), transcrevendo: transcrevendo[ep] || null }));
 escrita('longoAlternar', (base, { ep, id }) => longo.alternar(base, ep, id, { diretorioDados: dir() }));
 escrita('longoMotivo', (base, { ep, motivo, ligado }) => longo.alternarMotivo(base, ep, motivo, !!ligado, { diretorioDados: dir() }));
 escrita('longoAjustar', (base, { ep, opcoes }) => longo.ajustar(base, ep, opcoes || {}));
-escrita('longoAprovar', (base, { ep, vista }) => longo.aprovar(base, ep, { diretorioDados: dir(), vista }));
+escrita('longoAprovar', (base, { ep, vista, camadas }) => longo.aprovar(base, ep, { diretorioDados: dir(), vista, camadas }));
 
 ipcMain.handle('longoTranscrever', async (_e, { ep }) => {
   if (transcrevendo[ep]) throw new Error('esse episódio já está sendo transcrito');

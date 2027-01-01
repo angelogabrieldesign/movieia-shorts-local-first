@@ -182,6 +182,57 @@ test('a edição marca o zoom de cada pedaço, e desligar tira todos', (t) => {
   assert.ok(longo.edicao(base, 'V11', { diretorioDados: dados }).pedacos.every((p) => p.zoom === false));
 });
 
+// ── a aprovação e as camadas ──
+
+const comCamadas = (base) => {
+  const e = { opcoes: {}, trocados: {}, aprovado: null };
+  base.canal = { longos: { V11: e } };
+  e.apoios = [{ id: 'a1', fonte: { id: 'm1', nome: 'x.mov' }, de: 2, ate: 6, ancora: { take: 'tA', t: 13 } }];
+  e.textos = [{ id: 't1', tipo: 'destaque', texto: 'oi', ancora: { take: 'tA', t: 14 }, de: 0, ate: 3 }];
+  return e;
+};
+
+test('tirar um apoio ou um texto depois de aprovar derruba a aprovação, e nada sai sem outra', async (t) => {
+  for (const [tirar, id] of [['tirarApoio', 'a1'], ['tirarTexto', 't1']]) {
+    const { dados, base } = episodio(t);
+    const opc = { diretorioDados: dados };
+    comCamadas(base);
+    longo.aprovar(base, 'V11', { ...opc, em: '2026-12-01T12:00:00Z' });
+    assert.ok(longo.edicao(base, 'V11', opc).aprovado);
+    longo[tirar](base, 'V11', id);
+    const ed = longo.edicao(base, 'V11', opc);
+    assert.strictEqual(ed.aprovado, null, tirar);
+    assert.strictEqual(ed.aprovadoAntes, '2026-12-01T12:00:00Z');
+    await assert.rejects(longo.exportarPremiere(base, 'V11', opc), /aprove de novo/);
+    await assert.rejects(longo.exportarPrePronto(base, 'V11', opc), /aprove de novo/);
+    longo.desfazerLinha(base, 'V11');
+    assert.ok(longo.edicao(base, 'V11', opc).aprovado, '⌘Z devolve exatamente o que foi aprovado');
+    longo[tirar](base, 'V11', id);
+    longo.aprovar(base, 'V11', opc);
+    assert.ok(longo.edicao(base, 'V11', opc).aprovado, 'aprovar de novo vale para o que ficou');
+  }
+});
+
+test('aprovação gravada antes de as camadas contarem: continua valendo, e cai na primeira mexida', (t) => {
+  const { dados, base } = episodio(t);
+  const opc = { diretorioDados: dados };
+  const e = comCamadas(base);
+  longo.aprovar(base, 'V11', opc);
+  delete e.aprovado.camadas;
+  assert.ok(longo.edicao(base, 'V11', opc).aprovado);
+  longo.tirarTexto(base, 'V11', 't1');
+  assert.strictEqual(longo.edicao(base, 'V11', opc).aprovado, null);
+});
+
+test('aprovar com apoios ou textos que a tela ainda não mostrou é recusado', (t) => {
+  const { dados, base } = episodio(t);
+  const opc = { diretorioDados: dados };
+  const { vista, camadas } = longo.edicao(base, 'V11', opc);
+  comCamadas(base);
+  assert.throws(() => longo.aprovar(base, 'V11', { ...opc, vista, camadas }), /olhe de novo/);
+  assert.strictEqual(longo.edicao(base, 'V11', opc).aprovado, null);
+});
+
 // ── a montagem inteira ──
 
 test('montar roda os três agentes; um que falha não para os outros e vai para o relatório; nada é aprovado', async (t) => {

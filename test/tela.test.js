@@ -262,7 +262,7 @@ test('toda classe e todo botão das telas do Rolo têm desenho e quem responda',
   assert.deepStrictEqual([...classes].filter((c) => !new RegExp(`\\.${c}(?![\\w-])`).test(rolo)), []);
   // um data-* no botão sem ninguém ouvindo é botão mudo
   const nosBotoes = new Set([...telas.matchAll(/<button[^>]*?>/g)].flatMap((m) => [...m[0].matchAll(/ (data-[a-z-]+)/g)].map((x) => x[1])));
-  const deApoio = ['data-pauta', 'data-t', 'data-dobra', 'data-ligar']; // o que o botão leva junto, lido pelo dataset
+  const deApoio = ['data-pauta', 'data-t', 'data-dobra', 'data-ligar', 'data-ep-roteiro']; // o que o botão leva junto, lido pelo dataset
   assert.deepStrictEqual([...nosBotoes].filter((x) => !deApoio.includes(x) && !app.includes(`[${x}]`)), []);
   assert.ok(nosBotoes.size >= 14, String(nosBotoes.size));
 });
@@ -443,6 +443,33 @@ test('lendo o roteiro, a ficha da pauta fica ao lado; com ele fechado, dentro da
   assert.strictEqual(h.split('pt-ficha').length, 2);
 });
 
+test('"Roteiro" de um episódio antigo abre o roteiro dele, não a pauta da semana', () => {
+  const estado = {};
+  const f = new Function('estado', `${pedaco('function abrirPautaDoEpisodio', '\n}\n')}\n}\n${pedaco('function pautaNaTela', '\n}\n')}\n}\nreturn { abrirPautaDoEpisodio, pautaNaTela };`)(estado);
+  const pautas = [{ id: 'n1', episodio: 'V9' }, { id: 'n2', episodio: 'V9' }];
+  const c = { pautas: { recomendada: 'n2' }, roteiros: { velha: { episodio: 'V3', cenas: [], pauta: { id: 'velha', episodio: 'V3', pergunta: 'por quê?', prova: [], broll: [] } }, solto: { episodio: 'V2', cenas: [] } } };
+  assert.strictEqual(f.pautaNaTela(c, pautas).id, 'n2', 'sem escolha, a recomendada');
+  f.abrirPautaDoEpisodio('velha', true);
+  const p = f.pautaNaTela(c, pautas);
+  assert.deepStrictEqual([p.id, p.episodio, p.pergunta, p.antiga], ['velha', 'V3', 'por quê?', true]);
+  assert.strictEqual(estado.roteiroAberto, 'velha', 'já aberto para ler');
+  f.abrirPautaDoEpisodio('solto', true);
+  assert.strictEqual(f.pautaNaTela(c, pautas).semPauta, true, 'roteiro sem pauta guardada também abre');
+  // da semana, que saiu da lista numa rodada nova: volta para a recomendada
+  Object.assign(estado, { pautaAberta: 'velha', roteiroDoEpisodio: null });
+  assert.strictEqual(f.pautaNaTela(c, pautas).id, 'n2');
+  assert.strictEqual(f.pautaNaTela({ roteiros: {} }, []), null);
+});
+
+test('o roteiro sem a pauta guardada se lê inteiro, sem botão de agente que falharia', () => {
+  const estado = { roteiroAberto: 'solto' };
+  const f = new Function('estado', 'esc', 'icone', 'fonte', 'botaoAgente', 'blocoBusca', 'nomeEpisodio', `${pedaco('function detalhePauta', '\n\n// ── ajustes')}; return detalhePauta;`)(estado, String, () => '', () => '', () => 'AGENTE', () => '', (e) => `Episódio ${e}`);
+  const c = { roteiros: { solto: { titulo_de_trabalho: 't', cenas: [{ n: 1, titulo: 'abre', segundos: 5, fala: 'olá' }] } }, titulos: {}, busca: {} };
+  const h = f(c, { id: 'solto', episodio: '2', semPauta: true, antiga: true, prova: [], broll: [] });
+  assert.match(h, /Episódio 2[\s\S]*olá/);
+  assert.ok(!/AGENTE|undefined/.test(h));
+});
+
 test('os números da régua nunca encostam um no outro, em nenhum zoom', () => {
   const passo = eval(umaLinha('passoDaRegua'));
   for (let z = 1; z <= 60; z++) assert.ok(passo(z) * z >= 48, `zoom ${z}: um número a cada ${passo(z) * z} px`);
@@ -552,7 +579,7 @@ test('toda mexida com id de pedaço leva a lista que a tela mostrava, uma por ve
   // fora do ajudante, só o "tirar" fala com o canal: ele vai por take e segundo, que não mudam de dono
   assert.strictEqual((app.match(/api\.longoMexer\(/g) || []).length, 2);
   assert.match(app, /op: 'tirar', args: g \}\)/);
-  assert.match(app, /api\.longoAprovar\(\{ ep, vista: d\.vista \}\)/, 'aprovar só o que está na tela');
+  assert.match(app, /api\.longoAprovar\(\{ ep, vista: d\.vista, camadas: d\.camadas \}\)/, 'aprovar só o que está na tela');
   const pedidos = [];
   let responde;
   let desenhos = 0;

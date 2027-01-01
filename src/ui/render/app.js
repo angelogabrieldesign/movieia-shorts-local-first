@@ -1830,7 +1830,7 @@ async function mostrarEpisodios({ relogio = false } = {}) {
         ${usar}${tem.length ? `<p class="eo-tem">${tem.map((t) => `<span>${esc(t)}</span>`).join('')}</p>` : ''}</div>
       ${filmeDoEpisodio(e)}
       <div class="eo-acoes">${corte}${pasta}
-        ${e.pauta || e.pautaDoRoteiro ? `<button type="button" class="btn sutil pequeno" data-ep-pauta="${esc(e.pautaDoRoteiro || e.pauta.id)}">${e.temRoteiro ? 'Roteiro' : 'Pauta'}</button>` : ''}
+        ${e.pauta || e.pautaDoRoteiro ? `<button type="button" class="btn sutil pequeno" data-ep-pauta="${esc(e.pautaDoRoteiro || e.pauta.id)}"${e.pautaDoRoteiro ? ' data-ep-roteiro' : ''}>${e.temRoteiro ? 'Roteiro' : 'Pauta'}</button>` : ''}
         <button type="button" class="btn sutil pequeno" data-ep-diretor="${id}">Diretor${e.conversa ? ` · ${e.conversa}` : ''}</button></div>
       ${feita && aberto ? analiseCompacta(feita) : ''}
     </article>`;
@@ -1917,7 +1917,7 @@ async function mostrarEpisodios({ relogio = false } = {}) {
   }));
   caixa.querySelectorAll('[data-ep-abrir]').forEach((b) => b.addEventListener('click', () => tentar(() => api.abrirLink({ link: b.dataset.epAbrir }))));
   caixa.querySelectorAll('[data-ep-diretor]').forEach((b) => b.addEventListener('click', () => { estado.conversa = b.dataset.epDiretor; ir('diretor'); }));
-  caixa.querySelectorAll('[data-ep-pauta]').forEach((b) => b.addEventListener('click', () => { estado.pautaAberta = b.dataset.epPauta; ir('equipe'); }));
+  caixa.querySelectorAll('[data-ep-pauta]').forEach((b) => b.addEventListener('click', () => { abrirPautaDoEpisodio(b.dataset.epPauta, b.hasAttribute('data-ep-roteiro')); ir('equipe'); }));
   caixa.querySelectorAll('[data-ep-ver]').forEach((b) => b.addEventListener('click', () => { estado.epAberto = estado.epAberto === b.dataset.epVer ? null : b.dataset.epVer; mostrarEpisodios(); }));
   // a conexão do Google é uma só, e já escreve: conecta-se em Ajustes
   $('#ep-conectar')?.addEventListener('click', () => ir('ajustes'));
@@ -2183,8 +2183,8 @@ async function mostrarEquipe({ relogio = false } = {}) {
   if (estado.tela !== 'equipe' || !caixa) return;
   if (!c) return leituraFalhou(caixa, 'Pautas e roteiros', mostrarEquipe, { relogio: 'relogioEquipe', assinatura: 'equipeAssinatura', ms: 4000 });
   const pautas = c.pautas?.lista || [];
-  if (!estado.pautaAberta || !pautas.some((p) => p.id === estado.pautaAberta)) estado.pautaAberta = c.pautas?.recomendada || pautas[0]?.id || null;
-  const aberta = pautas.find((p) => p.id === estado.pautaAberta);
+  const aberta = pautaNaTela(c, pautas);
+  estado.pautaAberta = aberta?.id || null;
 
   // se algum agente ainda está trabalhando, confere de novo daqui a pouco; só redesenha se mudou
   clearTimeout(estado.relogioEquipe);
@@ -2211,7 +2211,7 @@ async function mostrarEquipe({ relogio = false } = {}) {
   caixa.dataset.pronta = '1';
 
   $$('[data-agente]', caixa).forEach((b) => b.addEventListener('click', () => chamarAgente(b.dataset.agente, { pautaId: b.dataset.pauta })));
-  $$('[data-abrir-pauta]', caixa).forEach((b) => b.addEventListener('click', () => { estado.pautaAberta = b.dataset.abrirPauta; mostrarEquipe(); }));
+  $$('[data-abrir-pauta]', caixa).forEach((b) => b.addEventListener('click', () => { Object.assign(estado, { pautaAberta: b.dataset.abrirPauta, roteiroDoEpisodio: null }); mostrarEquipe(); }));
   $$('[data-teleprompter]', caixa).forEach((b) => b.addEventListener('click', () => tentar(() => api.canalTeleprompter({ pautaId: b.dataset.teleprompter }))));
   $$('[data-ver-roteiro]', caixa).forEach((b) => b.addEventListener('click', () => {
     const d = document.getElementById('pt-roteiro');
@@ -2225,6 +2225,28 @@ async function mostrarEquipe({ relogio = false } = {}) {
   }));
   ligarCopiar(caixa);
   ligarFalhas(caixa, mostrarEquipe);
+  // veio do "Roteiro" de um episódio: a folha fica abaixo das pautas da semana, e a tela abre nela
+  if (estado.irAoRoteiro) { estado.irAoRoteiro = false; $('.pt-aberta', caixa)?.scrollIntoView({ block: 'start' }); }
+}
+
+/** O botão do episódio: "Roteiro" abre o roteiro já aberto para ler; "Pauta", só a pauta. */
+function abrirPautaDoEpisodio(id, comRoteiro) {
+  Object.assign(estado, { pautaAberta: id, roteiroDoEpisodio: comRoteiro ? id : null, irAoRoteiro: true });
+  if (comRoteiro) estado.roteiroAberto = id;
+}
+
+/**
+ * A pauta que a tela mostra. O roteiro de um episódio antigo é de uma pauta que já saiu da lista da
+ * semana: vale a que ficou guardada com ele, e só quando a pessoa o abriu pelo episódio.
+ */
+function pautaNaTela(c, pautas) {
+  const daSemana = pautas.find((p) => p.id === estado.pautaAberta);
+  if (daSemana) return daSemana;
+  const id = estado.roteiroDoEpisodio;
+  const r = id && id === estado.pautaAberta ? c.roteiros?.[id] : null;
+  // roteiro que chegou sem a pauta junto: dá para ler, mas os agentes não têm de onde partir
+  if (r) return { episodio: r.episodio, prova: [], broll: [], ...(r.pauta || { semPauta: true }), id, antiga: true };
+  return pautas.find((p) => p.id === c.pautas?.recomendada) || pautas[0] || null;
 }
 
 /** O que a Busca entregou: título, hashtags em chips (a ordem importa: as 3 primeiras aparecem), descrição e o porquê. */
@@ -2245,8 +2267,8 @@ function detalhePauta(c, p) {
   const id = esc(p.id);
   const minutos = rot ? Math.round(rot.cenas.reduce((s, x) => s + Number(x.segundos || 0), 0) / 60) : 0;
   const lendo = !!rot && estado.roteiroAberto === p.id;
-  const agente = (nome, rotulo, jaTem) => botaoAgente(c, nome, rotulo, { pautaId: p.id, jaTem, classe: jaTem ? 'btn sutil pequeno' : 'btn pequeno' });
-  const ficha = `<dl class="pt-ficha">
+  const agente = (nome, rotulo, jaTem) => p.semPauta ? '' : botaoAgente(c, nome, rotulo, { pautaId: p.id, jaTem, classe: jaTem ? 'btn sutil pequeno' : 'btn pequeno' });
+  const ficha = p.semPauta ? '<dl class="pt-ficha"></dl>' : `<dl class="pt-ficha">
     <div><dt>Por que agora</dt><dd>${esc(p.por_que_agora)}</dd></div>
     <div><dt>Deixa para o próximo</dt><dd>${esc(p.pergunta_seguinte)}</dd></div>
     <div><dt>A prova (do app)</dt><dd><ul>${p.prova.map((x) => `<li>${esc(x.fato)} ${fonte(x.fonte)}</li>`).join('')}</ul></dd></div>
@@ -2255,7 +2277,7 @@ function detalhePauta(c, p) {
   </dl>`;
   return `<div class="pt-aberta">
     <section class="pt-folha" aria-label="O roteiro">
-      <div class="pt-pergunta"><small>A pergunta do episódio</small><p>${esc(p.pergunta)}</p></div>
+      <div class="pt-pergunta"><small>${p.semPauta ? esc(nomeEpisodio(p.episodio)) : p.antiga ? `A pergunta do ${esc(nomeEpisodio(p.episodio))}` : 'A pergunta do episódio'}</small>${p.pergunta ? `<p>${esc(p.pergunta)}</p>` : ''}</div>
       <div class="pt-cabeca"><h2>${rot ? `${esc(rot.titulo_de_trabalho)} <small>· ${rot.cenas.length} cenas · ~${minutos} min</small>` : 'Roteiro <small>· ainda não escrito</small>'}</h2>
         <div class="pt-botoes">${agente('roteiro', 'Escrever roteiro', !!rot)}${rot ? `<button type="button" class="btn sutil pequeno" data-ver-roteiro aria-expanded="${lendo}" aria-controls="pt-roteiro">${lendo ? 'Fechar o roteiro' : 'Ler o roteiro'}</button><button type="button" class="btn pequeno" data-teleprompter="${id}" title="Abre no navegador">${icone('tocar')}Teleprompter</button>` : ''}</div></div>
       ${rot ? `<ol id="pt-roteiro" class="pt-cenas"${lendo ? '' : ' hidden'}>${rot.cenas.map((x) => `<li><b>${esc(x.n ?? '')}</b><div><h3>${esc(x.titulo)} <small>${esc(x.segundos)} s</small></h3><p>${esc(x.fala)}</p>${x.broll ? `<small>B-roll: ${esc(x.broll)}</small>` : ''}</div></li>`).join('')}</ol>` : ''}
@@ -2960,7 +2982,7 @@ async function mostrarLongo({ relogio = false } = {}) {
   acompanharEdicao(d);
 
   $$('[data-lg-ep]', caixa).forEach((b) => b.addEventListener('click', () => { pararLongo(); Object.assign(estado, { longoEp: b.dataset.lgEp, longoT: 0, longoSel: null, longoSelApoio: null, longoSelTexto: null, longoZoom: null, longoScroll: undefined }); mostrarLongo(); }));
-  $('#lg-aprovar')?.addEventListener('click', async () => { if (await tentar(() => api.longoAprovar({ ep, vista: d.vista }))) erro('Edição aprovada. Agora dá para gerar o XML do Premiere.'); mostrarLongo(); });
+  $('#lg-aprovar')?.addEventListener('click', async () => { if (await tentar(() => api.longoAprovar({ ep, vista: d.vista, camadas: d.camadas }))) erro('Edição aprovada. Agora dá para gerar o XML do Premiere.'); mostrarLongo(); });
   $('#lg-alvo')?.addEventListener('change', (e) => { estado.longoAlvo = e.target.value; });
   $('#lg-codec')?.addEventListener('change', (e) => { estado.longoCodec = e.target.value; });
   $('#lg-premiere')?.addEventListener('click', async (e) => {

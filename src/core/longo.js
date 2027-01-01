@@ -320,6 +320,17 @@ const garantirLongos = (base) => {
 };
 const doEpisodio = (base, ep) => (garantirLongos(base)[ep] ||= { opcoes: {}, trocados: {}, aprovado: null });
 
+/**
+ * O que está por cima da fala (apoios e textos): também vai para o vídeo, e por isso faz parte do que foi
+ * aprovado. Fica à parte da `assinatura`, que é só dos cortes e serve também às notas da montagem.
+ */
+const camadasDe = (e) => crypto.createHash('sha1').update(JSON.stringify([
+  (e.apoios || []).map((a) => [a.id, a.fonte?.id, a.de, a.ate, a.ancora?.take, a.ancora?.t]),
+  (e.textos || []).map((x) => [x.id, x.tipo, x.texto, x.de, x.ate, x.ancora?.take, x.ancora?.t]),
+])).digest('hex');
+// aprovação de antes de as camadas contarem: vale para os apoios e textos que estavam lá até a próxima mexida
+const lembrarCamadas = (e) => { if (e.aprovado && !e.aprovado.camadas) e.aprovado.camadas = camadasDe(e); };
+
 /** A edição como está agora: a proposta com as opções da pessoa e o que ela desfez/ligou por cima. */
 function edicao(base, ep, { diretorioDados } = {}) {
   const e = garantirLongos(base)[ep] || { opcoes: {}, trocados: {}, aprovado: null };
@@ -332,6 +343,8 @@ function edicao(base, ep, { diretorioDados } = {}) {
   const contaDaLinha = linha ? { fica: Math.round(linha.reduce((t, p) => t + (p.ate - p.de), 0) * 1000) / 1000 } : {};
   // a edição mudou depois de aprovada: a aprovação vale para os cortes daquela hora, não para estes
   const assinatura = JSON.stringify(linha ? linha.map((p) => [p.take, p.de, p.ate]) : r.cortes.filter((c) => c.ligado).map((c) => [c.take, c.de, c.ate]));
+  const camadas = camadasDe(e);
+  const vale = !!e.aprovado && e.aprovado.assinatura === assinatura && (!e.aprovado.camadas || e.aprovado.camadas === camadas);
   const res = {
     linha, podeDesfazer: !!(e.historico && e.historico.length), apoiosGuardados: e.apoios || [],
     // os pedaços da timeline: a lista guardada ou, antes da primeira mexida, a proposta com ids s0, s1…
@@ -347,9 +360,9 @@ function edicao(base, ep, { diretorioDados } = {}) {
       const ruido = limpeza.indicesDeLoop(palavras);
       return { id: t.id, nome: t.nome, segundos: t.segundos, camera: t.camera, gravadoEm: t.gravadoEm, cena: t.cena || null, temAudio: t.temAudio, temLeve: fs.existsSync(arquivoDoLeve(diretorioDados, t.id)), transcrito: t.transcrito, palavras: palavras.map((p, i) => (ruido.has(i) ? { ...p, ruido: true } : p)), semFala: t.transcrito && palavras.length - ruido.size < limpeza.SEM_FALA_MIN };
     }),
-    aprovado: e.aprovado && e.aprovado.assinatura === assinatura ? e.aprovado : null,
-    aprovadoAntes: e.aprovado && e.aprovado.assinatura !== assinatura ? e.aprovado.em : null,
-    assinatura,
+    aprovado: vale ? e.aprovado : null,
+    aprovadoAntes: e.aprovado && !vale ? e.aprovado.em : null,
+    assinatura, camadas,
   };
   /*
    * A lista de pedaços que quem olha está vendo, para o `mexer` conferir. Não serve a `assinatura`: ela é
@@ -409,12 +422,12 @@ function ajustar(base, ep, opcoes) {
 }
 
 /** A pessoa aprovou a edição: vale esta lista de cortes, e mais nenhuma. */
-function aprovar(base, ep, { diretorioDados, vista, em = new Date().toISOString() } = {}) {
+function aprovar(base, ep, { diretorioDados, vista, camadas, em = new Date().toISOString() } = {}) {
   const ed = edicao(base, ep, { diretorioDados });
   // um take que terminou de transcrever agora traz cortes que a tela ainda não mostrou
-  if (vista !== undefined && vista !== ed.vista) throw new Error('a edição mudou: olhe de novo antes de aprovar');
+  if ((vista !== undefined && vista !== ed.vista) || (camadas !== undefined && camadas !== ed.camadas)) throw new Error('a edição mudou: olhe de novo antes de aprovar');
   if (ed.semPalavras.length === ed.takes.length) throw new Error('nenhum take tem palavras ainda — transcreva antes (longo V? transcrever)');
-  doEpisodio(base, ep).aprovado = { em, assinatura: ed.assinatura, bruto: ed.bruto, fica: ed.fica, cortes: ed.cortes.filter((c) => c.ligado).length };
+  doEpisodio(base, ep).aprovado = { em, assinatura: ed.assinatura, camadas: ed.camadas, bruto: ed.bruto, fica: ed.fica, cortes: ed.cortes.filter((c) => c.ligado).length };
   return doEpisodio(base, ep).aprovado;
 }
 
@@ -665,6 +678,7 @@ function desfazerLinha(base, ep) {
   if (!e.historico?.length) throw new Error('nada para desfazer na timeline');
   // o "antes" da primeira mexida é null: de volta à proposta. Com os apoios, o retrato guardado é
   // { linha, apoios }
+  lembrarCamadas(e);
   const antes = e.historico.pop();
   if (antes && !Array.isArray(antes)) { e.linha = antes.linha; e.apoios = antes.apoios; if (antes.textos) e.textos = antes.textos; } else e.linha = antes;
   return e.linha;
@@ -919,6 +933,7 @@ async function escolherApoios(base, ep, { diretorioDados, bin = require('./claud
     novos.push({ id: `a${novos.length}${em.replace(/\D/g, '').slice(-6)}`, fonte: { id: f.id, nome: f.nome }, de, ate, ancora, em: t, motivo, doAgente: true });
   }
   const e = doEpisodio(base, ep);
+  lembrarCamadas(e);
   e.historico = require('./linha').empilhar(e.historico, retrato(e));
   e.apoios = [...(e.apoios || []).filter((a) => !a.doAgente), ...novos.map(({ em: _e, ...a }) => a)];
   return { apoios: novos, descartados };
@@ -931,6 +946,7 @@ const retrato = (e) => ({ linha: e.linha || null, apoios: e.apoios || [], textos
 function tirarApoio(base, ep, id) {
   const e = doEpisodio(base, ep);
   if (!(e.apoios || []).some((a) => a.id === id)) throw new Error('esse apoio não está mais na timeline');
+  lembrarCamadas(e);
   e.historico = require('./linha').empilhar(e.historico, retrato(e));
   e.apoios = e.apoios.filter((a) => a.id !== id);
   return true;
@@ -996,6 +1012,7 @@ async function escolherTextos(base, ep, { diretorioDados, bin = require('./claud
     novos.push({ id: `t${novos.length}${em.replace(/\D/g, '').slice(-6)}`, tipo: x.tipo, texto, ancora, de: 0, ate: Math.max(TEXTO_DUR[x.tipo], ler), em: t, motivo: String(x.motivo || '').slice(0, 120), doAgente: true });
   }
   const e = doEpisodio(base, ep);
+  lembrarCamadas(e);
   e.historico = require('./linha').empilhar(e.historico, retrato(e));
   e.textos = [...(e.textos || []).filter((x) => !x.doAgente), ...novos.map(({ em: _e, ...x }) => x)];
   return { textos: novos, descartados };
@@ -1004,6 +1021,7 @@ async function escolherTextos(base, ep, { diretorioDados, bin = require('./claud
 function tirarTexto(base, ep, id) {
   const e = doEpisodio(base, ep);
   if (!(e.textos || []).some((x) => x.id === id)) throw new Error('esse texto não está mais na timeline');
+  lembrarCamadas(e);
   e.historico = require('./linha').empilhar(e.historico, retrato(e));
   e.textos = e.textos.filter((x) => x.id !== id);
   return true;
